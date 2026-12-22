@@ -20,6 +20,7 @@ jobs:
           npx cap init "Zill" com.zill.game --web-dir=www
           npx cap add android
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
       - name: Build
         run: cd app/android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4

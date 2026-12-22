@@ -1,0 +1,28 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Prepare app
+        run: |
+          mkdir app www && cp index.html www/ && cd app
+          npm init -y
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 three@0.128.0 peerjs@1.5.4
+          cp node_modules/three/build/three.min.js node_modules/three/examples/js/loaders/GLTFLoader.js node_modules/peerjs/dist/peerjs.min.js ../www/
+          sed -i -E 's#src="https://(cdnjs|cdn\.jsdelivr)[^"]*/([^/"]+\.js)"#src="\2"#g' ../www/index.html
+          mv ../www www
+          npx cap init "Zill" com.zill.game --web-dir=www
+          npx cap add android
+          sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+      - name: Build
+        run: cd app/android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zill-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk

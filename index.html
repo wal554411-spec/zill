@@ -284,6 +284,7 @@ const send=m=>hostConn?hostConn.send(m):onHost(m,0);
 function onHost(m,from){
  const p=ps[from];
  if(m.t==='pos'){if(p&&p.alive){p.tx=+m.x;p.tz=+m.z;p.ry=+m.r}return}
+ if(!on&&m.t==='chat'){emit({t:'chat',n:lobby[from]?.n||'؟',m:String(m.m).slice(0,100)});return}
  if(!on||!p)return;
  if(m.t==='kill'){const v=ps[m.v];if(p===imp&&p.alive&&v&&v.alive&&!meetOn)kill(p,v)}
  else if(m.t==='report'){const b=ps[m.b];if(p.alive&&b&&b.body&&!meetOn)meeting(p,b)}
@@ -323,11 +324,12 @@ function chatBox(){return `<div id="log" style="max-height:22vh;overflow:auto;wi
 function drawLog(){const l=$('log');if(!l)return;l.textContent='';chats.forEach(c=>{const d=document.createElement('div');d.textContent=(c.dead?'👻 ':'')+c.n+': '+c.m;l.append(d)});l.scrollTop=l.scrollHeight}
 function bindChat(){drawLog();const say_=t=>t.trim()&&send({t:'chat',m:t});
  $('ov').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>say_(b.dataset.q));
- $('cs').onclick=()=>{say_($('ci').value);$('ci').value=''}}
+ $('cs').onclick=()=>{say_($('ci').value);$('ci').value=''};$('ci').onkeydown=e=>{if(e.key==='Enter')$('cs').onclick()}}
 
 function onEvent(m){
  if(m.t==='lobby'){lobby=m.l;showLobby(m.code)}
  else if(m.t==='start')begin(m)
+ else if(m.t==='chat'&&!on){chats.push(m);chats=chats.slice(-40);drawLog()}
  else if(!ps.length)return;
  else if(m.t==='kill'){killN=m.n;const k=ps[m.k],v=ps[m.v];if(dist(me,v)<14||k===me){play(m.n%3===0?'ice':'punch');play('body-fall')}doKill(k,v)}
  else if(m.t==='sab'){sabT=12;sabCd=35;say('انقطعت الكهرباء');play('power-down')}
@@ -353,7 +355,7 @@ function onEvent(m){
 }
 function begin(m){
  ps.forEach(p=>scene.remove(p.g));
- ps=m.r.map((r,i)=>({n:r.n,h:r.h,i,alive:true,body:false,anim:0,...person(i,r.s)}));
+ ps=m.r.map((r,i)=>({n:r.n,h:r.h,pid:r.pid,i,alive:true,body:false,anim:0,...person(i,r.s)}));
  me=ps[myIdx];imp=ps[m.imp];me.g.visible=false;
  done=0;cd=12;sabT=0;sabCd=imp.h?0:20;sus={};chats=[];
  myTasks=[...spots].sort(()=>R()-.5).slice(0,4);
@@ -376,28 +378,29 @@ function save(){try{localStorage.setItem('zill',JSON.stringify(prof))}catch(e){}
 function roster(l){const bots=['سلمى','كريم','نورة','ياسين','أمين'];return[...l.map(x=>({...x,h:true})),...bots.slice(0,6-l.length).map((n,i)=>({n,s:[1,2,3,0,5][i],h:false}))]}
 function solo(asImp){if(!ready())return;myIdx=0;conns=[];begin({r:roster([prof]),imp:asImp?0:1+(R()*5|0)})}
 function showLobby(code){
- screen(`<h1>${esc(code)}</h1><p>رمز الغرفة</p>${lobby.map(x=>`<div>${esc(x.n)}</div>`).join('')}${isHost()?'<button id="go">ابدأ الجولة</button>':'<p>بانتظار المضيف</p>'}<button onclick="location.reload()">خروج</button>`);
+ screen(`<h1>${esc(code)}</h1><p>رمز الغرفة</p>${lobby.map(x=>`<div>${esc(x.n)}</div>`).join('')}${isHost()?'<button id="go">ابدأ الجولة</button>':'<p>بانتظار المضيف</p>'}<button onclick="location.reload()">خروج</button>${chatBox()}`);
+ bindChat();
  if($('go'))$('go').onclick=()=>{const r=roster(lobby),imp=R()*6|0;conns.forEach(c=>c.open&&c.send({t:'you',i:c.idx}));emit({t:'start',r,imp})};
 }
 function host(){
- if(!ready())return;const code=String(1000+(R()*9000|0)),peer=new Peer('zill-'+code);
+ if(!ready())return;const code=String(1000+(R()*9000|0)),peer=new Peer('zill-'+code);prof.pid='zill-'+code;useVoice(peer);
  lobby=[{...prof}];
  const sync=()=>{conns.forEach((c,i)=>c.idx=i+1);lobby=[prof,...conns.map(c=>c.prof)];emit({t:'lobby',l:lobby,code})};
  peer.on('open',()=>showLobby(code));
  peer.on('error',()=>say('تعذّر إنشاء الغرفة، حاول ثانية',4));
  peer.on('connection',c=>{
   c.on('data',m=>{
-   if(m.t==='join'){if(on||conns.length>=5)return c.close();c.prof={n:String(m.n).slice(0,12),s:[0,1,2,3,5].includes(m.s)?m.s:0};conns.push(c);sync()}
+   if(m.t==='join'){if(on||conns.length>=5)return c.close();c.prof={n:String(m.n).slice(0,12),s:[0,1,2,3,5].includes(m.s)?m.s:0,pid:String(m.pid)};conns.push(c);sync()}
    else if(c.idx)onHost(m,c.idx)});
   c.on('close',()=>{if(!conns.includes(c))return;if(on){const q=ps[c.idx];if(q){q.h=false;q.path=[];q.wait=0}}else{conns=conns.filter(x=>x!==c);sync()}});
  });
 }
 function join(){
- if(!ready())return;const code=$('rc').value.trim(),peer=new Peer();
+ if(!ready())return;const code=$('rc').value.trim(),peer=new Peer();useVoice(peer);
  say('جارٍ الاتصال',6);
  peer.on('error',()=>say('لم أجد الغرفة',4));
  peer.on('open',()=>{const c=peer.connect('zill-'+code,{reliable:true});
-  c.on('open',()=>{hostConn=c;c.send({t:'join',...prof})});
+  c.on('open',()=>{hostConn=c;c.send({t:'join',...prof,pid:peer.id})});
   c.on('data',m=>{
    if(m.t==='you')myIdx=m.i;
    else if(m.t==='state'){if(!on)return;done=m.d;m.p.forEach((a,i)=>{const p=ps[i];if(p!==me){p.tx=a[0];p.tz=a[1];p.ry=a[2]}})}
@@ -417,6 +420,26 @@ const gb=document.createElement('button');gb.textContent='👻 دردشة';gb.st
 gb.onclick=()=>{screen(chatBox()+'<button id="x">إغلاق</button>');bindChat();$('x').onclick=close};
 setInterval(()=>gb.style.display=on&&!meetOn&&me&&!me.alive?'block':'none',500);
 menu();
+// ===== المايكروفون: صوت الميت لا يُرسل إلى الأحياء =====
+let PEER=null,mic=null,micOn=false;const calls={},heard={};
+const mb=document.createElement('button');mb.style.cssText='position:fixed;left:12px;top:30%;z-index:20;display:none';document.body.append(mb);
+const label=()=>mb.textContent=micOn?'🎙️ المايك يعمل':'🔇 المايك مغلق';label();
+function useVoice(peer){PEER=peer;mb.style.display='block';
+ peer.on('call',c=>{c.answer();c.on('stream',st=>{const a=heard[c.peer]||(heard[c.peer]=new Audio());a.srcObject=st;a.play().catch(()=>{})})})}
+mb.onclick=async()=>{
+ if(!mic){try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){say('لم يُسمح بالمايكروفون',3);return}}
+ micOn=!micOn;label();gate()};
+function gate(){
+ if(!mic||!PEER?.open)return;
+ const list=on?ps.filter(p=>p.h&&p!==me):lobby.filter(x=>x.pid!==PEER.id);
+ for(const p of list){
+  if(!p.pid)continue;let c=calls[p.pid];
+  if(!c){const track=mic.getAudioTracks()[0].clone();track.enabled=false;c=calls[p.pid]={track,call:PEER.call(p.pid,new MediaStream([track]))};
+   c.call.on('close',()=>delete calls[p.pid])}
+  c.track.enabled=micOn&&(!on||(me.alive?meetOn:!p.alive));
+ }
+}
+setInterval(gate,200);
 </script>
 </body>
 </html>

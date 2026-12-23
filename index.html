@@ -316,10 +316,14 @@ const astroGeo=(()=>{const buf=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).bu
  const pos=Float32Array.from(new Int16Array(buf(ASTRO.p)),v=>v/10000),n=pos.length/3,si=new Uint16Array(n*4),sw=new Float32Array(n*4);
  const ss=(a,b,x)=>{const k=Math.min(1,Math.max(0,(x-a)/(b-a)));return k*k*(3-2*k)};
  const edge=y=>y<.95?.27-(y-.7)*.14:y<1.16?.235:.235+(y-1.16)*.12;
- for(let i=0;i<n;i++){const x=pos[i*3],y=pos[i*3+1],ax=Math.abs(x),e=edge(y);
+ // العظام: 0 الحوض، 1 الصدر، 2-3 العضدان، 4-5 الساعدان، 6-7 الفخذان، 8-9 الساقان
+ for(let i=0;i<n;i++){const x=pos[i*3],y=pos[i*3+1],ax=Math.abs(x),e=edge(y),w=Array(10).fill(0);
   const arm=y>.68&&y<1.52?ss(e-.025,e+.035,ax)*(1-ss(1.4,1.52,y)):0;
-  const leg=(1-arm)*(1-ss(.7,.93,y)),r=ss(-.04,.04,x);
-  si.set([0,x<0?1:2,3,4],i*4);sw.set([1-arm-leg,arm,leg*(1-r),leg*r],i*4)}
+  const leg=(1-arm)*(1-ss(.7,.93,y)),r=ss(-.04,.04,x),fore=1-ss(1.03,1.13,y),shin=1-ss(.42,.54,y),rest=1-arm-leg,up=ss(.88,1.08,y);
+  w[0]=rest*(1-up);w[1]=rest*up;w[x<0?2:3]=arm*(1-fore);w[x<0?4:5]=arm*fore;
+  [1-r,r].forEach((s,k)=>{w[6+k]=leg*s*(1-shin);w[8+k]=leg*s*shin});
+  const top=w.map((v,k)=>[v,k]).sort((p,q)=>q[0]-p[0]).slice(0,4),sum=top.reduce((t,p)=>t+p[0],0);
+  top.forEach(([v,k],j)=>{si[i*4+j]=k;sw[i*4+j]=v/sum})}
  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
  g.setAttribute('uv',new THREE.BufferAttribute(Float32Array.from(new Uint16Array(buf(ASTRO.u)),v=>v/65535),2));
  g.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4));
@@ -340,20 +344,42 @@ function suitTex(color){
  return astroTex[color]=t}
 function astronaut(color){
  const map=suitTex(color),m=new THREE.MeshLambertMaterial({map,emissiveMap:map,emissive:0x222222,skinning:true});
- const model=new THREE.Group(),sk=new THREE.SkinnedMesh(astroGeo,m),root=new THREE.Bone();
- const bone=(x,y)=>{const b=new THREE.Bone();b.position.set(x,y,0);root.add(b);return b};
- const arms=[bone(-.25,1.36),bone(.25,1.36)],legs=[bone(-.13,.86),bone(.13,.86)];
- sk.add(root);sk.updateMatrixWorld(true);sk.bind(new THREE.Skeleton([root,...arms,...legs]));sk.frustumCulled=false;model.add(sk);
- return animate(model,m,arms,legs)}
-function animate(model,m,arms,legs){
- let cur='Idle',t=0;
+ const model=new THREE.Group(),sk=new THREE.SkinnedMesh(astroGeo,m),root=new THREE.Bone();root.position.set(0,.86,0);
+ const bone=(parent,x,y)=>{const b=new THREE.Bone();b.position.set(x,y,0);parent.add(b);return b};
+ const chest=bone(root,0,.1),arms=[bone(chest,-.25,.4),bone(chest,.25,.4)],fores=[bone(arms[0],-.08,-.28),bone(arms[1],.08,-.28)];
+ const legs=[bone(root,-.13,0),bone(root,.13,0)],shins=[bone(legs[0],0,-.39),bone(legs[1],0,-.39)];
+ sk.add(root);sk.updateMatrixWorld(true);sk.bind(new THREE.Skeleton([root,chest,...arms,...fores,...legs,...shins]));sk.frustumCulled=false;model.add(sk);
+ return animate(model,m,arms,legs,{root,chest,fores,shins})}
+function animate(model,m,arms,legs,rig){
+ let cur='Idle',t=0,ph=0,spd=0,land=0,air=0,last=null;
  const mix={timeScale:1,update(dt){
-  t+=dt*mix.timeScale;
-  if(cur==='Death'){const k=Math.min(1,t/.5),g=model.parent;model.rotation.x=(-Math.PI/2-g.rotation.x)*k*k;model.position.y=.22*k;return}
-  const e=1-Math.exp(-dt*14*mix.timeScale),w=cur==='Walk'?Math.sin(t*11):0;
-  legs.forEach((l,i)=>l.rotation.x+=((i?-w:w)*.65-l.rotation.x)*e);
-  arms.forEach((a,i)=>a.rotation.x+=((i?w:-w)*.6-a.rotation.x)*e);
-  model.position.y=cur==='Walk'?Math.abs(w)*.05:Math.sin(t*2)*.012}};
+  const d=dt*mix.timeScale;if(d<=0)return;t+=d;
+  const g=model.parent,P=g.position;
+  if(cur==='Death'){const k=Math.min(1,t/.5);model.rotation.x=(-Math.PI/2-g.rotation.x)*k*k;model.position.y=.22*k;return}
+  if(!last)last={x:P.x,y:P.y,z:P.z};
+  const moved=Math.hypot(P.x-last.x,P.z-last.z),vy=(P.y-last.y)/d;last={x:P.x,y:P.y,z:P.z};
+  // السرعة الفعلية تحدد مشياً أو ركضاً؛ الانتقالات المفاجئة تُهمل
+  spd+=((moved<1.5?Math.min(12,moved/d):0)-spd)*(1-Math.exp(-d*10));
+  const up=P.y>.03;if(!up&&air>.15)land=1;air=up?air+d:0;land=Math.max(0,land-d*4.5);
+  const go=cur==='Walk'?Math.min(1,spd/2):0,run=Math.min(1,Math.max(0,(spd-2)/4));
+  ph+=d*Math.min(13,spd*1.5);
+  const s=Math.sin(ph),c=Math.cos(ph),squat=Math.sin(land*Math.PI/2);
+  const hip=[],knee=[],arm=[],elbow=[];
+  for(let i=0;i<2;i++){const k=i?-1:1;
+   hip[i]=-k*s*go*(.45+.4*run)-squat*.55;
+   knee[i]=go*(Math.max(0,k*c)*(.7+.9*run)+.08)+squat*1.1;
+   arm[i]=k*s*go*(.4+.55*run)+(go?0:Math.sin(t*1.6+i)*.04);
+   elbow[i]=-.15-go*(.2+1.1*run)-squat*.3}
+  let lean=go*(.06+.2*run)+squat*.3+(go?0:Math.sin(t*2)*.015),spread=.04;
+  if(up){const rise=vy>0;spread=rise?.2:.45;lean=rise?.18:.04;
+   hip.splice(0,2,rise?-1.05:-.45,rise?-.3:-.2);knee.splice(0,2,rise?1.5:.6,rise?.9:.35);
+   arm.splice(0,2,rise?-1.5:-.6,rise?-.5:-.9);elbow.splice(0,2,-.7,-.5)}
+  const e=1-Math.exp(-d*(up?12:18)),to=(o,a,v)=>o[a]+=(v-o[a])*e;
+  for(let i=0;i<2;i++){to(legs[i].rotation,'x',hip[i]);to(arms[i].rotation,'x',arm[i]);
+   if(rig){to(rig.shins[i].rotation,'x',knee[i]);to(rig.fores[i].rotation,'x',elbow[i]);to(arms[i].rotation,'z',(i?1:-1)*spread)}}
+  const bob=up?0:go*Math.abs(c)*(.03+.05*run)-squat*.14;
+  if(rig){to(rig.chest.rotation,'x',lean);to(rig.chest.rotation,'y',go*s*.16*run);rig.root.position.y=.86+bob}
+  else model.position.y=bob}};
  return{model,m,mix,play:k=>{if(cur===k)return;cur=k;t=0}};
 }
 // شكل الوحش فقط

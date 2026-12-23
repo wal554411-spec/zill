@@ -44,6 +44,16 @@ jobs:
                       p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                       getWindow().setAttributes(p);
                   }
+                  // أعلى تردد للشاشة بنفس الدقة (90 أو 120)
+                  if (Build.VERSION.SDK_INT >= 23) {
+                      android.view.Display d = getWindowManager().getDefaultDisplay();
+                      android.view.Display.Mode now = d.getMode(), best = now;
+                      for (android.view.Display.Mode m : d.getSupportedModes())
+                          if (m.getPhysicalWidth() == now.getPhysicalWidth() && m.getPhysicalHeight() == now.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate()) best = m;
+                      WindowManager.LayoutParams q = getWindow().getAttributes();
+                      q.preferredDisplayModeId = best.getModeId();
+                      getWindow().setAttributes(q);
+                  }
                   WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
                   WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
                   c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);

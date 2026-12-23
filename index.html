@@ -473,6 +473,8 @@ function loop(now){
  me.g.visible=me.alive?camD>.8:!!me.body;
  const cx=ox+bx*camD,cz=oz+bz*camD,lintel=DOORS.some(d=>segDist(cx,cz,d)<.6);
  cam.position.set(ox+bx*camD+(R()-.5)*shake*.2,Math.max(.35,Math.min(lintel?3:WH-.3,py-Math.sin(rx)*camD))+(R()-.5)*shake*.2,oz+bz*camD);
+ // المطاردة: منظور الشخص الأول (الشبح يبقى بمنظور ثالث)
+ if(hunt()&&me.alive){me.g.visible=false;cam.position.set(me.x+(R()-.5)*shake*.1,(imp===me?1.9:1.65)+jy+(R()-.5)*shake*.1,me.z)}
  doorTick(dt);minimap();ren.render(scene,cam);
 }
 requestAnimationFrame(loop);

@@ -619,9 +619,10 @@ function roster(l,total=6){const bots=['سلمى','كريم','نورة','ياس�
  return[...l.map(x=>({...x,h:true})),...bots.slice(0,total-l.length).map((n,i)=>({n,s:free[i%free.length],h:false}))]}
 function solo(asImp){if(!ready())return;myIdx=0;conns=[];begin({r:roster([prof],soloBots+1),imp:asImp?0:1+(R()*soloBots|0),mode:soloMode})}
 const DEFSRV='__SERVER__';
+const BUILT=DEFSRV[0]==='_'?'':DEFSRV.trim(); // الرابط المدمج وقت البناء
 let ws=null,myPeer=null,listT;
 // يعيد '' إن لم يُكتب عنوان، و null إن كان العنوان خاطئًا
-function srvURL(){const raw=(prof.srv||(DEFSRV[0]==='_'?'':DEFSRV)).trim();if(!raw)return'';
+function srvURL(){const raw=(BUILT||prof.srv||'').trim();if(!raw)return'';
  try{const u=new URL('https://'+raw.replace(/^[a-z]+:\/*/i,'')),h=u.hostname,local=/^(localhost|127\.|10\.|192\.168\.)/.test(h);
   if(/\s/.test(raw)||!local&&(!h.includes('.')||/(^|\.)(github\.com|github\.io|dashboard\.render\.com|render\.com)$/.test(h)))return null;
   return(local?'ws://':'wss://')+u.host}catch(e){return null}}
@@ -636,13 +637,13 @@ function connect(ready_){
  const sock=ws;let up=false,sec=0;
  const fail=t=>{disconnect();const r=$('rooms');if(r)r.textContent='';status(t)};
  status('⏳ جارٍ الاتصال…');
- connT=setInterval(()=>{if(++sec>=75)fail('❌ لم يرد السيرفر. تأكد من الرابط ومن أن الخدمة تعمل في Render');else status('⏳ جارٍ الاتصال… '+sec+' ث'+(sec>5?' (قد يكون السيرفر نائمًا)':''))},1000);
+ connT=setInterval(()=>{if(++sec>=75)fail(BUILT?'❌ لم يرد السيرفر. اضغط تحديث للمحاولة مرة أخرى':'❌ لم يرد السيرفر. تأكد من الرابط ومن أن الخدمة تعمل في Render');else status('⏳ جارٍ الاتصال… '+sec+' ث'+(sec>5?' (قد يكون السيرفر نائمًا)':''))},1000);
  sock.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
   if(up)return onServer(m);
   if(m.t!=='hello'||m.app!=='zill')return;
   up=true;clearInterval(connT);status('✅ متصل بالسيرفر');$('msg').textContent='';
   hostConn={send:m=>sock.readyState===1&&sock.send(JSON.stringify(m))};ready_()};
- sock.onclose=()=>{if(!up)return fail('❌ لا يوجد سيرفر على هذا العنوان، أو لا يوجد إنترنت');
+ sock.onclose=()=>{if(!up)return fail(BUILT?'❌ تعذر الاتصال. تأكد من الإنترنت ثم اضغط تحديث':'❌ لا يوجد سيرفر على هذا العنوان، أو لا يوجد إنترنت');
   on=meetOn=false;disconnect();screen('<p>انقطع الاتصال بالسيرفر</p><button onclick="location.reload()">القائمة</button>')};
 }
 function onServer(m){
@@ -709,11 +710,11 @@ function menu(){
 }
 function online(){
  disconnect();
- panel('أونلاين',`<div class="row"><input id="srv" dir="ltr" size="30" placeholder="اسم-الخدمة.onrender.com" value="${esc(prof.srv||(DEFSRV[0]==='_'?'':DEFSRV))}"><button id="sv">اتصال</button></div><p id="st"></p><div class="cols"><div class="card grow"><div class="head"><h3>الغرف المفتوحة</h3><button id="rf">🔄 تحديث</button></div><div id="rooms"></div></div>
+ panel('أونلاين',`${BUILT?'':`<div class="row"><input id="srv" dir="ltr" size="30" placeholder="اسم-الخدمة.onrender.com" value="${esc(prof.srv||'')}"><button id="sv">اتصال</button></div>`}<p id="st"></p><div class="cols"><div class="card grow"><div class="head"><h3>الغرف المفتوحة</h3><button id="rf">🔄 تحديث</button></div><div id="rooms"></div></div>
 <div class="card"><h3>إنشاء غرفة</h3><input id="rn" maxlength="20" placeholder="اسم الغرفة"><div class="row"><button id="hp" class="main">عامة</button><button id="hb">خاصة برمز</button></div>
 <h3>الدخول برمز</h3><div class="row"><input id="rc" inputmode="numeric" maxlength="4" size="6" placeholder="0000"><button id="jb">دخول</button></div></div></div>`);
  $('back').onclick=()=>{disconnect();menu()};
- $('sv').onclick=()=>{prof.srv=$('srv').value.trim();save();listRooms()};
+ if($('sv'))$('sv').onclick=()=>{prof.srv=$('srv').value.trim();save();listRooms()};
  $('hp').onclick=()=>create(true);$('hb').onclick=()=>create(false);$('jb').onclick=()=>join($('rc').value.trim());$('rf').onclick=listRooms;listRooms();
 }
 function offline(){

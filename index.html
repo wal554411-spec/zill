@@ -75,7 +75,7 @@ const open=(x,z)=>grid[Math.floor(z/C)]?.[Math.floor(x/C)]===1;
 const mid=([x,z,w,h])=>({x:(x+w/2)*C,z:(z+h/2)*C});
 
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(72,1,.1,120),ren=new THREE.WebGLRenderer({antialias:true});
-ren.setPixelRatio(Math.min(devicePixelRatio,1.75));document.body.prepend(ren.domElement);
+ren.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.prepend(ren.domElement);
 cam.rotation.order='YXZ';scene.add(cam);
 function resize(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?84:70;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
@@ -101,6 +101,17 @@ for(let z=0;z<H;z++)for(let x=0;x<W;x++){
   mesh(box(w*1.02,.08,d*1.02),trim,cx+a*1.55,.25,cz+b*1.55);
  });
 }
+// دمج قطع المبنى (نفس الشكل، رسم أقل بكثير)
+(()=>{const groups=new Map();
+ scene.children.filter(o=>o.isMesh).forEach(o=>{o.updateMatrix();const k=o.material.uuid+'|'+(o.position.x/27|0)+'|'+(o.position.z/27|0);
+  if(!groups.has(k))groups.set(k,{m:o.material,a:{position:[],normal:[],uv:[]}});
+  const g=o.geometry.toNonIndexed().applyMatrix4(o.matrix),a=groups.get(k).a;
+  for(const n in a)for(const v of g.attributes[n].array)a[n].push(v);
+  scene.remove(o)});
+ groups.forEach(({m,a})=>{const g=new THREE.BufferGeometry();
+  for(const n in a)g.setAttribute(n,new THREE.Float32BufferAttribute(a[n],n==='uv'?2:3));
+  scene.add(new THREE.Mesh(g,m))});
+})();
 // أثاث وإضاءة كل غرفة
 const colors=[0xffb347,0xff5a4a,0x55c8ff,0xeeeeff,0xb08a5a,0x55dd77,0x9a7bff];
 rooms.forEach((r,i)=>{
@@ -142,7 +153,7 @@ function person(i,skin){
   if(cur)a.crossFadeFrom(mix.clipAction(clips[cur]),.15,false);a.play();cur=k};
  play('Idle');return{g,ghost,lamp,m,mix,play}
 }
-let ps=[],me,imp,on=false,paused=true,yaw=0,pitch=0,cd=0,sabT=0,sabCd=0,done=0,goal=14,myTasks=[],flash=true,shake=0,killN=0,msgT=0,sus={},ventI=0;
+const CAM=3.4;let camD=CAM,ps=[],me,imp,on=false,paused=true,yaw=0,pitch=0,cd=0,sabT=0,sabCd=0,done=0,goal=14,myTasks=[],flash=true,shake=0,killN=0,msgT=0,sus={},ventI=0;
 const say=(t,s=2.5)=>{$('msg').textContent=t;msgT=s};
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function los(a,b){const n=Math.ceil(dist(a,b)*2);for(let i=1;i<n;i++)if(!open(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false;return true}
@@ -153,7 +164,7 @@ function path(a,b){
  const out=[];let c=prev[s];while(c){out.push({x:(c[0]+.5)*C,z:(c[1]+.5)*C});c=prev[c]}
  out.push({x:b.x,z:b.z});return out;
 }
-function seats(){const c=mid(rooms[0]);ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2;p.g.position.set(p.x,0,p.z)});yaw=Math.atan2(me.x-c.x,me.z-c.z)}
+function seats(){const c=mid(rooms[0]);ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2;p.g.position.set(p.x,0,p.z)});yaw=Math.atan2(me.x-c.x,me.z-c.z);me.face=yaw+Math.PI;me.g.rotation.y=me.face;camD=CAM}
 function doKill(k,v){
  v.alive=false;v.body=true;v.anim=.001;v.style=killN++%3;cd=18;
  if(v.style===0){v.m.color.set(0x88ccff);v.mix.timeScale=0}else v.play('Death');
@@ -238,6 +249,7 @@ function loop(now){
   const free=(x,z)=>[[-.4,-.4],[.4,-.4],[-.4,.4],[.4,.4]].every(([a,b])=>open(x+a,z+b));
   if(free(me.x+dx,me.z))me.x+=dx;
   if(free(me.x,me.z+dz))me.z+=dz;
+  if(me.alive&&Math.hypot(joy.x,joy.y)>.1){const d=Math.atan2(dx,dz)-me.face;me.face+=Math.atan2(Math.sin(d),Math.cos(d))*(1-Math.exp(-dt*14))}
   for(const p of ps)if(isHost()&&p!==me&&!p.h&&p.alive&&on&&!meetOn)bot(p,dt);
   if(on&&!meetOn&&isHost()&&!imp.h&&imp.alive&&sabCd<=0){emit({t:'sab'})}
   if(on&&!meetOn&&isHost()&&!imp.h&&imp.alive&&cd<=0){
@@ -272,8 +284,15 @@ function loop(now){
  torch.intensity=flash?(dark?3.2:1.7):0;wings.forEach(w=>w.intensity=flash&&dark?2.2:0);
  spots.forEach(s=>s.m.visible=!isI);
  $('info').innerHTML=`${isI?'الدخيل':'باحث'}${me.alive?'':' (شبح)'}<br>المهام ${done}/${goal}<br>${isI?(cd>0?'القتل بعد '+Math.ceil(cd)+' ث':'القتل جاهز'):'مهامك: '+(myTasks.map(s=>s.room).join('، ')||'انتهت')}`;
- cam.position.set(me.x+(R()-.5)*shake*.3,(me.alive?1.7:2.3)+jy+(R()-.5)*shake*.3,me.z);
- const s=1-Math.exp(-dt*35);cam.rotation.x+=(pitch-cam.rotation.x)*s;cam.rotation.y+=(yaw-cam.rotation.y)*s;
+ const sm=1-Math.exp(-dt*25);cam.rotation.x+=(pitch-cam.rotation.x)*sm;cam.rotation.y+=(yaw-cam.rotation.y)*sm;
+ if(me.alive){me.g.position.set(me.x,jy,me.z);me.g.rotation.y=me.face}
+ // منظور الشخص الثالث: الكاميرا خلف اللاعب ولا تخترق الجدران
+ const rx=cam.rotation.x,ry=cam.rotation.y,bx=Math.sin(ry)*Math.cos(rx),bz=Math.cos(ry)*Math.cos(rx),py=(me.alive?1.9:2.3)+jy;
+ const fits=d=>{const x=me.x+bx*d,z=me.z+bz*d;return[[-.25,-.25],[.25,-.25],[-.25,.25],[.25,.25]].every(([a,c])=>open(x+a,z+c))};
+ let far=0;while(far<CAM&&fits(far+.1))far+=.1;
+ camD=far<camD?far:camD+(far-camD)*(1-Math.exp(-dt*6));
+ me.g.visible=me.alive?camD>.8:!!me.body;
+ cam.position.set(me.x+bx*camD+(R()-.5)*shake*.2,Math.max(.35,Math.min(WH-.3,py-Math.sin(rx)*camD))+(R()-.5)*shake*.2,me.z+bz*camD);
  minimap();ren.render(scene,cam);
 }
 requestAnimationFrame(loop);
@@ -370,7 +389,7 @@ function onEvent(m){
 function begin(m){
  ps.forEach(p=>scene.remove(p.g));
  ps=m.r.map((r,i)=>({n:r.n,h:r.h,pid:r.pid,i,alive:true,body:false,anim:0,...person(i,r.s)}));
- me=ps[myIdx];imp=ps[m.imp];me.g.visible=false;
+ me=ps[myIdx];imp=ps[m.imp];me.g.visible=true;
  done=0;cd=12;sabT=0;sabCd=imp.h?0:20;sus={};chats=[];
  myTasks=[...spots].sort(()=>R()-.5).slice(0,4);
  seats();ps.forEach(p=>{p.tx=p.x;p.tz=p.z});close();on=true;
@@ -382,8 +401,8 @@ function netTick(dt){
  if(!on)return;
  for(const p of ps)if(p!==me&&p.alive&&(hostConn||p.h)){const k=Math.min(1,dt*12);p.x+=(p.tx-p.x)*k;p.z+=(p.tz-p.z)*k;p.g.position.set(p.x,p.y||0,p.z);if(p.ry!==undefined)p.g.rotation.y=p.ry}
  if((netT-=dt)>0)return;netT=.08;
- if(hostConn)send({t:'pos',x:me.x,z:me.z,r:yaw+Math.PI,y:jy});
- else{if(me.alive)me.ry=yaw+Math.PI;conns.forEach(c=>c.open&&c.send({t:'state',d:done,p:ps.map(p=>[p.x,p.z,p.h?p.ry:p.g.rotation.y,p.y||0])}))}
+ if(hostConn)send({t:'pos',x:me.x,z:me.z,r:me.face,y:jy});
+ else{if(me.alive)me.ry=me.face;conns.forEach(c=>c.open&&c.send({t:'state',d:done,p:ps.map(p=>[p.x,p.z,p.h?p.ry:p.g.rotation.y,p.y||0])}))}
 }
 
 // ===== القائمة واللوبي =====

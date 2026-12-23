@@ -9,7 +9,7 @@ const tx=(ws,m)=>{if(ws.readyState===1)ws.send(JSON.stringify(m))};
 
 class Room{
  constructor(code,pub,owner){Object.assign(this,{code,clients:[],owner,on:false,meet:false,
-  cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0}})}
+  cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0}})}
  all(m){this.clients.forEach(c=>tx(c,m))}
  total(){return this.clients.length+Math.min(this.cfg.bots,this.cfg.max-this.clients.length)}
  lobby(only){const l=this.clients.map(c=>c.prof);
@@ -38,6 +38,7 @@ class Room{
   if('mode'in m&&['classic','hunt'].includes(m.mode))c.mode=m.mode;
   if('pick'in m)c.pick=num(m.pick,[-1,...this.clients.keys()],-1);
   if('vote'in m)c.vote=num(m.vote,[30,60,90],c.vote);
+  if(m.view==='fp'||m.view==='tp')c.view=m.view;
   if('kc'in m)c.kc=num(m.kc,[12,18,30],c.kc);
   if('dur'in m)c.dur=num(m.dur,[90,150,240],c.dur);
   if('tasks'in m)c.tasks=num(m.tasks,[8,14,20],c.tasks);
@@ -54,7 +55,7 @@ class Room{
   Object.assign(this,{on:true,meet:false,imp:this.ps[imp],mode:c.mode,tl:c.dur,done:0,goal:Math.round(c.tasks*n/6),cd:c.mode==='hunt'?5:12,sabT:0,sabCd:r[imp].h?0:20,sus:{},killN:0,last:Date.now()});
   this.seats();
   if(c.mode==='hunt')Object.assign(this.imp,c.map?L2(51,22):P(576,592));
-  this.all({t:'start',r,imp,map:c.map,mode:c.mode,kc:c.kc,dur:c.dur,tasks:c.tasks});
+  this.all({t:'start',r,imp,map:c.map,mode:c.mode,view:c.view,kc:c.kc,dur:c.dur,tasks:c.tasks});
   this.timer=setInterval(()=>{try{this.tick()}catch(e){console.error(e)}},50)}
  seats(){setMap(this.cfg.map);const c=mid(ROOMS[0]);this.ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2})}
  kill(k,v){

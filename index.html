@@ -168,8 +168,9 @@ const rooms=[[577, 210, "القاعة الرئيسية"], [207, 328, "الغرف
 const mid=([x,y])=>P(x,y);
 
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(72,1,.1,120),ren=new THREE.WebGLRenderer({antialias:true});
-ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(ren.domElement);
-ren.domElement.style.filter='contrast(1.12) saturate(1.22)';
+ren.setPixelRatio(Math.min(devicePixelRatio,1.75));document.body.prepend(ren.domElement);
+// تعزيز الألوان داخل المظلِّل، أخف بكثير من فلتر CSS
+THREE.ShaderChunk.dithering_fragment+='\n gl_FragColor.rgb=clamp((mix(vec3(dot(gl_FragColor.rgb,vec3(.299,.587,.114))),gl_FragColor.rgb,1.22)-.5)*1.12+.5,0.,1.);';
 cam.rotation.order='YXZ';scene.add(cam);
 function resize(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?84:70;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
@@ -177,7 +178,7 @@ scene.background=new THREE.Color(0x02060c);
 scene.fog=new THREE.Fog(0x02060c,3,20);
 const amb=new THREE.AmbientLight(0x6f8fbf,.3);scene.add(amb);
 const torch=new THREE.SpotLight(0xfff1d0,1.6,28,.55,.5);torch.target.position.set(0,0,-1);scene.add(torch,torch.target);
-const wings=[-.55,.55].map(x=>{const l=new THREE.SpotLight(0xfff1d0,0,22,.5,.6);l.target.position.set(x,0,-1);scene.add(l,l.target);l.userData.x=x;return l});
+const wings=[].map(x=>{const l=new THREE.SpotLight(0xfff1d0,0,22,.5,.6);l.target.position.set(x,0,-1);scene.add(l,l.target);l.userData.x=x;return l});
 const mat=(c,o={})=>new THREE.MeshLambertMaterial({color:c,...o});
 function mesh(g,m,x,y,z,p=scene){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o}
 const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
@@ -421,6 +422,7 @@ const HEAD=5;
 let HUNT_T=150,KC=18,VOTE=60;
 let mode='classic',tl=HUNT_T,myPts=0,bounce={x:0,z:0,cd:0};
 const hunt=()=>mode==='hunt';
+let viewFP=false;const firstP=()=>me.alive&&(hunt()||viewFP);
 function monsterLook(p){const f=figure(0x4a0d14);p.g.remove(p.g.children[0]);p.g.add(f.model);Object.assign(p,{m:f.m,mix:f.mix,play:f.play});
  p.m.emissive.set(0x1c0306);p.g.scale.setScalar(1.22);
  const eye=new THREE.MeshBasicMaterial({color:0xff2030,fog:false});[-.11,.11].forEach(x=>mesh(new THREE.SphereGeometry(.06,8,8),eye,x,1.53,.29,f.model))}
@@ -537,12 +539,16 @@ function minimap(){
  if(imp!==me)myTasks.forEach(s=>dot(s,'#55ffaa'));else if(!hunt())vents.forEach(v=>dot(v,'#e2475b'));
  dot(me,'#fff');
 }
-let last=performance.now(),fr=0,ft=0,pr=Math.min(devicePixelRatio,2);
+let last=performance.now(),fr=0,ft=0,pr=Math.min(devicePixelRatio,1.75);
 // خفض دقة الرسم تلقائياً إذا كان الهاتف بطيئاً
-function autoQuality(ms){if(!on||ms>500){fr=ft=0;return}fr++;ft+=ms;if(ft<2000)return;if(fr*1000/ft<40&&pr>1.25){pr=Math.max(1.25,pr-.25);ren.setPixelRatio(pr);resize()}fr=ft=0}
+const fpsEl=document.body.appendChild(document.createElement('div'));
+fpsEl.style.cssText='position:fixed;left:8px;top:50%;z-index:20;font:700 13px monospace;color:#3ddc84;text-shadow:0 0 3px #000;pointer-events:none';
+let fpsN=0,fpsT=0,setInfo='',infoWas='';
+function fpsTick(ms){fpsN++;fpsT+=ms;if(fpsT>=500){fpsEl.textContent=Math.round(fpsN*1000/fpsT)+' FPS';fpsN=fpsT=0}}
+function autoQuality(ms){if(!on||ms>500){fr=ft=0;return}fr++;ft+=ms;if(ft<2000)return;if(fr*1000/ft<52&&pr>1){pr=Math.max(1,pr-.25);ren.setPixelRatio(pr);resize()}fr=ft=0}
 function loop(now){
  requestAnimationFrame(loop);
- autoQuality(now-last);const dt=Math.min(.05,(now-last)/1000);last=now;
+ autoQuality(now-last);fpsTick(now-last);const dt=Math.min(.05,(now-last)/1000);last=now;
  jumpTick(dt);netTick(dt);
  if(!me){ren.render(scene,cam);return}
  if(on&&!meetOn){
@@ -579,14 +585,16 @@ function loop(now){
  $('sab').disabled=sabCd>0;
  const isI=imp===me,dark=sabT>0&&!isI;
  scene.fog.near=dark?6:10;scene.fog.far=isI?48:dark?22:42;
- scene.children.forEach(o=>{if(o.isPointLight)o.visible=!dark});
+ // أقرب 4 مصابيح فقط: عدد ثابت، وحساب إضاءة أخف
+ [...LIGHTS].sort((a,b)=>Math.hypot(a.position.x-me.x,a.position.z-me.z)-Math.hypot(b.position.x-me.x,b.position.z-me.z)).forEach((l,i)=>l.visible=!dark&&i<4);
  [wall,floor,roof,trim,hallFloor,bathFloor,doorMat,labW,engW,woodW,steelW,ductC,ledC,grate,...Object.values(M2),...spots.map(s=>s.m.material)].forEach(m=>m.emissiveIntensity=dark?0:1);
- torch.distance=dark?24:30;torch.angle=.58;amb.intensity=isI?1.15:dark?0:.8;amb.color.set(isI?0x88ffaa:0xaec4e8);if(hunt()){amb.color.set(isI?0xffb0a0:0xaec4e8);amb.intensity=.8}
+ torch.distance=dark?24:30;torch.angle=dark?.8:.58;amb.intensity=isI?1.15:dark?0:.8;amb.color.set(isI?0x88ffaa:0xaec4e8);if(hunt()){amb.color.set(isI?0xffb0a0:0xaec4e8);amb.intensity=.8}
  const lit=flash&&!hunt();$('light').style.display=hunt()?'none':'';
  torch.intensity=lit?(dark?3.2:1.7):0;wings.forEach(w=>w.intensity=lit&&dark?2.2:0);
  spots.forEach(s=>s.m.visible=!isI);
- $('info').innerHTML=`${isI?'الدخيل':'باحث'}${me.alive?'':' (شبح)'}<br>المهام ${done}/${goal}<br>${isI?(cd>0?'القتل بعد '+Math.ceil(cd)+' ث':'القتل جاهز'):'مهامك: '+(myTasks.map(s=>s.room).join('، ')||'انتهت')}`;
- if(hunt()){const t=Math.ceil(tl),el=HUNT_T-tl;$('info').innerHTML=`${isI?'الوحش':'ناجٍ'}${me.alive?'':' (شبح)'} · ⏱ ${t/60|0}:${String(t%60).padStart(2,'0')}<br>الناجون ${ps.filter(p=>p.alive&&p!==imp).length}/${ps.length-1} · نقاطك ${myPts+(!isI&&me.alive?Math.round(el):0)}<br>${isI?(el<HEAD?'انطلاقك بعد '+Math.ceil(HEAD-el)+' ث':cd>0?'انتظر '+Math.ceil(cd)+' ث':'اقتل!'):'+50 للمهمة: '+myTasks.map(s=>s.room).slice(0,2).join('، ')}`}
+ setInfo=`${isI?'الدخيل':'باحث'}${me.alive?'':' (شبح)'}<br>المهام ${done}/${goal}<br>${isI?(cd>0?'القتل بعد '+Math.ceil(cd)+' ث':'القتل جاهز'):'مهامك: '+(myTasks.map(s=>s.room).join('، ')||'انتهت')}`;
+ if(hunt()){const t=Math.ceil(tl),el=HUNT_T-tl;setInfo=`${isI?'الوحش':'ناجٍ'}${me.alive?'':' (شبح)'} · ⏱ ${t/60|0}:${String(t%60).padStart(2,'0')}<br>الناجون ${ps.filter(p=>p.alive&&p!==imp).length}/${ps.length-1} · نقاطك ${myPts+(!isI&&me.alive?Math.round(el):0)}<br>${isI?(el<HEAD?'انطلاقك بعد '+Math.ceil(HEAD-el)+' ث':cd>0?'انتظر '+Math.ceil(cd)+' ث':'اقتل!'):'+50 للمهمة: '+myTasks.map(s=>s.room).slice(0,2).join('، ')}`}
+ if(setInfo!==infoWas)$('info').innerHTML=infoWas=setInfo;
  cam.rotation.x=pitch;cam.rotation.y=yaw;
  if(me.alive){me.g.position.set(me.x,jy,me.z);me.g.rotation.y=me.face}
  // منظور الشخص الثالث: الكاميرا خلف اللاعب ولا تخترق الجدران
@@ -600,13 +608,13 @@ function loop(now){
  const cx=ox+bx*camD,cz=oz+bz*camD,lintel=DOORS.some(d=>segDist(cx,cz,d)<.6);
  cam.position.set(ox+bx*camD+(R()-.5)*shake*.2,Math.max(.35,Math.min(lintel?3:WH-.3,py-Math.sin(rx)*camD))+(R()-.5)*shake*.2,oz+bz*camD);
  // المطاردة: منظور الشخص الأول (الشبح يبقى بمنظور ثالث)
- if(hunt()&&me.alive){me.g.visible=false;cam.position.set(me.x+(R()-.5)*shake*.1,(imp===me?1.9:1.65)+jy+(R()-.5)*shake*.1,me.z)}
+ if(firstP()){me.g.visible=false;me.g.rotation.y=me.face=yaw+Math.PI;cam.position.set(me.x+(R()-.5)*shake*.1,(hunt()&&imp===me?1.9:1.65)+jy+(R()-.5)*shake*.1,me.z)}
  // المصباح ينطلق من أمام صدر اللاعب باتجاه النظر
  {const cp=Math.cos(rx),fx=-Math.sin(ry)*cp,fy=Math.sin(rx),fz=-Math.cos(ry)*cp,
   lx=me.alive?me.x-Math.sin(ry)*.3:cam.position.x,lz=me.alive?me.z-Math.cos(ry)*.3:cam.position.z,ly=(me.alive?1.35+jy:cam.position.y)+hgt(lx,lz);
   for(const l of [torch,...wings]){const s=l.userData.x||0;l.position.set(lx,ly,lz);l.target.position.set(lx+fx+Math.cos(ry)*s,ly+fy,lz+fz-Math.sin(ry)*s)}}
  // عدسة أضيق للمنظور الثالث، وتتسع قليلاً مع الركض
- {const want=(cam.aspect<1?84:hunt()&&me.alive?70:62)+(Math.hypot(joy.x,joy.y)>.5?5:0),f=cam.fov+(want-cam.fov)*(1-Math.exp(-dt*5));
+ {const want=(cam.aspect<1?84:firstP()?70:62)+(Math.hypot(joy.x,joy.y)>.5?5:0),f=cam.fov+(want-cam.fov)*(1-Math.exp(-dt*5));
   if(Math.abs(f-cam.fov)>.01){cam.fov=f;cam.updateProjectionMatrix()}}
  doorTick(dt);tags();minimap();
  cam.position.y+=hgt(cam.position.x,cam.position.z);const lift=ps.map(p=>hgt(p.g.position.x,p.g.position.z));ps.forEach((p,i)=>p.g.position.y+=lift[i]);ren.render(scene,cam);ps.forEach((p,i)=>p.g.position.y-=lift[i]);
@@ -723,7 +731,7 @@ function begin(m){
  ps=m.r.map((r,i)=>({n:r.n,h:r.h,pid:r.pid,i,alive:true,body:false,anim:0,...person(i,r.s)}));
  me=ps[myIdx];imp=ps[m.imp];me.g.visible=true;
  ps.forEach(p=>p.tag=nameTag(p.n));
- setMap(m.map||0);mode=m.mode||'classic';KC=m.kc||18;HUNT_T=m.dur||150;tl=HUNT_T;myPts=0;bounce={x:0,z:0,cd:0};ps.forEach(p=>{p.score=0;p.rp=0});if(hunt())monsterLook(imp);
+ setMap(m.map||0);mode=m.mode||'classic';viewFP=mode==='classic'&&m.view==='fp';KC=m.kc||18;HUNT_T=m.dur||150;tl=HUNT_T;myPts=0;bounce={x:0,z:0,cd:0};ps.forEach(p=>{p.score=0;p.rp=0});if(hunt())monsterLook(imp);
  done=0;goal=Math.round((m.tasks||14)*m.r.length/6);cd=hunt()?HEAD:12;sabT=0;sabCd=imp.h?0:20;sus={};chats=[];
  myTasks=[...spots].sort(()=>R()-.5).slice(0,4);
  seats();if(hunt()){const q=huntStart();imp.x=q.x;imp.z=q.z;imp.g.position.set(q.x,0,q.z);if(imp===me)yaw=0}ps.forEach(p=>{p.tx=p.x;p.tz=p.z});close();on=true;
@@ -744,7 +752,7 @@ const ready=()=>(prof.n=($('nm')?.value||prof.n).trim().slice(0,12)||'لاعب',
 function save(){try{localStorage.setItem('zill',JSON.stringify(prof))}catch(e){}}
 function roster(l,total=6){const bots=['سلمى','كريم','نورة','ياسين','أمين'],free=[0,1,2,3,4,5].filter(i=>!l.some(x=>x.s===i));
  return[...l.map(x=>({...x,h:true})),...bots.slice(0,total-l.length).map((n,i)=>({n,s:free[i%free.length],h:false}))]}
-function solo(asImp){if(!ready())return;myIdx=0;conns=[];begin({r:roster([prof],soloBots+1),imp:asImp?0:1+(R()*soloBots|0),mode:soloMode,map:soloMap})}
+function solo(asImp){if(!ready())return;myIdx=0;conns=[];begin({r:roster([prof],soloBots+1),imp:asImp?0:1+(R()*soloBots|0),mode:soloMode,map:soloMap,view:soloView})}
 const DEFSRV='__SERVER__';
 const BUILT='zill.onrender.com'; // رابط السيرفر الثابت
 let ws=null,myPeer=null,listT;
@@ -808,17 +816,17 @@ ${opts('mode','النمط',[['classic','🕵 كلاسيك'],['hunt','👹 مطا
 ${opts('bots','البوتات',[[0,'بلا'],...nums([1,2,3,4,5])])}
 ${opts('max','أقصى عدد',nums([2,3,4,5,6]))}
 ${opts('pub','الظهور',[[true,'عامة'],[false,'خاصة']])}
-${c.mode==='hunt'?opts('pick','الوحش',[[-1,'🎲'],...lobby.map((p,i)=>[i,esc(p.n)])])+opts('dur','المدة (ث)',nums([90,150,240])):opts('vote','التصويت (ث)',nums([30,60,90]))+opts('kc','تهدئة القتل',nums([12,18,30]))+opts('tasks','المهام',[[8,'قليلة'],[14,'عادية'],[20,'كثيرة']])}
+${c.mode==='hunt'?opts('pick','الوحش',[[-1,'🎲'],...lobby.map((p,i)=>[i,esc(p.n)])])+opts('dur','المدة (ث)',nums([90,150,240])):opts('view','المنظور',[['tp','خلف اللاعب'],['fp','شخص أول']])+opts('vote','التصويت (ث)',nums([30,60,90]))+opts('kc','تهدئة القتل',nums([12,18,30]))+opts('tasks','المهام',[[8,'قليلة'],[14,'عادية'],[20,'كثيرة']])}
 </div><div class="card">${chatBox()}</div></div></div>`);
  bindChat();$('ci').value=draft;
- $('ov').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=b.dataset.v;send({t:'set',[k]:k==='mode'?v:k==='pub'?v==='true':+v})});
+ $('ov').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=b.dataset.v;send({t:'set',[k]:k==='mode'||k==='view'?v:k==='pub'?v==='true':+v})});
  $('ov').querySelectorAll('[data-kick]').forEach(b=>b.onclick=()=>send({t:'kick',i:+b.dataset.kick}));
  if($('ren'))$('ren').onclick=()=>send({t:'set',name:$('rname').value});
  if($('go'))$('go').onclick=()=>send({t:'start'});
 }
 const hex=i=>'#'+COLORS[i].toString(16).padStart(6,'0');
 const store=()=>{ready();save()};
-let soloBots=5,soloRole='crew',soloMode='classic',soloMap=0;
+let soloBots=5,soloRole='crew',soloMode='classic',soloMap=0,soloView='tp';
 function panel(title,body){screen(`<div class="panel"><div class="bar"><button id="back">رجوع ›</button><h2>${title}</h2></div>${body}</div>`);$('back').onclick=menu}
 function menu(){
  disconnect();
@@ -843,8 +851,9 @@ function online(){
 }
 function offline(){
  const pickRow=(k,cur,list)=>`<div class="row">${list.map(([v,t])=>`<button class="opt${v===cur?' sel':''}" data-${k}="${v}">${t}</button>`).join('')}</div>`;
- panel('أوفلاين',`<div class="card">${pickRow('m',soloMode,[['classic','🕵 كلاسيك'],['hunt','👹 مطاردة']])}<h3>الخريطة</h3>${pickRow('mp',soloMap,[[0,'المحطة'],[1,'المستشفى']])}<h3>دورك</h3>${pickRow('r',soloRole,soloMode==='hunt'?[['crew','🏃 ناجٍ'],['imp','👹 وحش'],['any','🎲 عشوائي']]:[['crew','🔬 باحث'],['imp','🗡 دخيل'],['any','🎲 عشوائي']])}
+ panel('أوفلاين',`<div class="card">${pickRow('m',soloMode,[['classic','🕵 كلاسيك'],['hunt','👹 مطاردة']])}<h3>الخريطة</h3>${pickRow('mp',soloMap,[[0,'المحطة'],[1,'المستشفى']])}${soloMode==='classic'?'<h3>المنظور</h3>'+pickRow('vw',soloView,[['tp','خلف اللاعب'],['fp','شخص أول']]):''}<h3>دورك</h3>${pickRow('r',soloRole,soloMode==='hunt'?[['crew','🏃 ناجٍ'],['imp','👹 وحش'],['any','🎲 عشوائي']]:[['crew','🔬 باحث'],['imp','🗡 دخيل'],['any','🎲 عشوائي']])}
 <h3>عدد لاعبي الكمبيوتر</h3>${pickRow('b',soloBots,(soloMode==='hunt'?[1,2,3,4,5]:[3,4,5]).map(v=>[v,v]))}<button class="nb main" id="go">ابدأ اللعب</button></div>`);
+ $('ov').querySelectorAll('[data-vw]').forEach(b=>b.onclick=()=>{soloView=b.dataset.vw;offline()});
  $('ov').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{soloMode=b.dataset.m;if(soloMode==='classic'&&soloBots<3)soloBots=3;offline()});
  $('ov').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{soloRole=b.dataset.r;offline()});
  $('ov').querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{soloBots=+b.dataset.b;offline()});

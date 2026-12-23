@@ -19,6 +19,8 @@ jobs:
           mv ../www www
           npx cap init "Zill" com.zill.game --web-dir=www
           npx cap add android
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          cp -r ../icons/. android/app/src/main/res/
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
       - name: Build

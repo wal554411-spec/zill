@@ -687,15 +687,15 @@ function connect(ready_){
  if(u==='')return status('⚠️ لم يُضبط سيرفر بعد. شغّله على Render ثم الصق رابطه هنا');
  if(!u)return status('⚠️ هذا ليس عنوان سيرفر. المطلوب رابط مثل zill-server.onrender.com');
  try{ws=new WebSocket(u)}catch(e){return status('⚠️ عنوان السيرفر غير صحيح')}
- const sock=ws;let up=false,sec=0;
+ const sock=ws;sock.binaryType='arraybuffer';let up=false,sec=0;
  const fail=t=>{disconnect();const r=$('rooms');if(r)r.textContent='';status(t)};
  status('⏳ جارٍ الاتصال…');
  connT=setInterval(()=>{if(++sec>=75)fail(BUILT?'❌ لم يرد السيرفر. اضغط تحديث للمحاولة مرة أخرى':'❌ لم يرد السيرفر. تأكد من الرابط ومن أن الخدمة تعمل في Render');else status('⏳ جارٍ الاتصال… '+sec+' ث'+(sec>5?' (قد يكون السيرفر نائمًا)':''))},1000);
- sock.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+ sock.onmessage=e=>{if(e.data instanceof ArrayBuffer)return hear(e.data);let m;try{m=JSON.parse(e.data)}catch(x){return}
   if(up)return onServer(m);
   if(m.t!=='hello'||m.app!=='zill')return;
   up=true;clearInterval(connT);status('✅ متصل بالسيرفر');$('msg').textContent='';
-  hostConn={send:m=>sock.readyState===1&&sock.send(JSON.stringify(m))};ready_()};
+  hostConn={raw:b=>sock.readyState===1&&sock.bufferedAmount<32000&&sock.send(b),send:m=>sock.readyState===1&&sock.send(JSON.stringify(m))};ready_()};
  sock.onclose=()=>{if(!up)return fail(BUILT?'❌ تعذر الاتصال. تأكد من الإنترنت ثم اضغط تحديث':'❌ لا يوجد سيرفر على هذا العنوان، أو لا يوجد إنترنت');
   on=meetOn=false;disconnect();screen('<p>انقطع الاتصال بالسيرفر</p><button onclick="location.reload()">القائمة</button>')};
 }
@@ -708,11 +708,7 @@ function onServer(m){
  else onEvent(m);
 }
 function enter(msg){
- // PeerJS للصوت فقط
- const go=pid=>send({...msg,n:prof.n,s:prof.s,pid});
- if(!window.Peer)return go('');
- const peer=myPeer=new Peer();let sent=false;const once=pid=>{if(!sent&&myPeer===peer){sent=true;go(pid)}};
- peer.on('open',id=>{useVoice(peer);once(id)});peer.on('error',()=>once(''));setTimeout(()=>once(''),8000);
+  mb.style.display='block';send({...msg,n:prof.n,s:prof.s,pid:''});
 }
 const join=code=>{if(!ready()||!code)return;clearInterval(listT);const go=()=>enter({t:'join',code});hostConn?go():connect(go)};
 const create=pub=>{if(!ready())return;const room=$('rn').value.trim();clearInterval(listT);const go=()=>enter({t:'create',pub,room});hostConn?go():connect(go)};
@@ -844,29 +840,31 @@ if(PC){
  const h=document.createElement('div');h.id='keys';h.textContent='WASD مشي · Space قفز · E مهمة · Q قتل · R بلّغ · F مصباح · V تهوية · X كهرباء · Enter دردشة';document.body.append(h);
 }else addEventListener('pointerup',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().then(()=>SCR.orientation.lock('landscape')).catch(()=>{})});
 const rot=document.createElement('div');rot.id='rot';rot.textContent='📱↻ أدر هاتفك بالعرض';document.body.append(rot);
-// ===== المايكروفون: صوت الميت لا يُرسل إلى الأحياء =====
-let PEER=null,mic=null,micOn=false;const calls={},heard={};
+// ===== المايكروفون: الصوت يمر عبر السيرفر. صوت الميت لا يسمعه الأحياء =====
+let PEER=null,mic=null,micOn=false,talkT=0;const calls={},heard={},nextT={},RATE=12000;
 const mb=document.createElement('button');mb.className='icon';mb.style.cssText='left:150px;z-index:20;display:none';document.body.append(mb);
-const label=()=>mb.textContent=micOn?'🎙️':'🔇';label();
-function useVoice(peer){PEER=peer;mb.style.display='block';
-  peer.on('disconnected',()=>{if(!peer.destroyed)peer.reconnect()});
-  peer.on('error',e=>{const m=/peer (\S+)$/.exec(e.message);if(e.type==='peer-unavailable'&&m)delete calls[m[1]]});
- peer.on('call',c=>{c.answer();c.on('stream',st=>{const a=heard[c.peer]||(heard[c.peer]=new Audio());a.srcObject=st;a.volume=prof.voice??1;a.play().catch(()=>{})})})}
+const label=()=>{mb.textContent=micOn?'🎙️':'🔇';if(!micOn)mb.style.boxShadow=''};label();
+const squash=v=>Math.sign(v)*Math.log1p(255*Math.min(1,Math.abs(v)))/Math.log(256)*127;
+const unsquash=b=>Math.sign(b)*(Math.pow(256,Math.abs(b)/127)-1)/255;
+function capture(){
+ const src=AC.createMediaStreamSource(mic),proc=AC.createScriptProcessor(2048,1,1),r=AC.sampleRate/RATE;
+ proc.onaudioprocess=e=>{if(!micOn||!hostConn)return;const x=e.inputBuffer.getChannelData(0),o=new Int8Array(Math.floor(x.length/r));let sum=0;
+  for(let i=0;i<o.length;i++){const a=Math.floor(i*r),b=Math.max(a+1,Math.floor((i+1)*r));let v=0;for(let k=a;k<b;k++)v+=x[k];v/=b-a;o[i]=squash(v);sum+=v*v}
+  const loud=Math.sqrt(sum/o.length);mb.style.boxShadow=loud>.02?'0 0 0 4px #3ddc84':'';
+  if(loud>.004)talkT=Date.now();if(Date.now()-talkT<400)hostConn.raw(o.buffer)};
+ src.connect(proc);proc.connect(AC.destination);capture.keep=[src,proc]}
+function hear(buf){
+ if(!AC)return;if(AC.state!=='running')AC.resume();
+ const d=new Int8Array(buf),id=d[0],n=d.length-1;if(n<1)return;
+ const b=AC.createBuffer(1,n,RATE),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=unsquash(d[i+1]);
+ const now=AC.currentTime;let t=nextT[id]||0;if(t<now)t=now+.12;else if(t>now+.7)return;
+ const s=AC.createBufferSource(),g=AC.createGain();s.buffer=b;g.gain.value=(prof.voice??1)*1.5;s.connect(g).connect(AC.destination);s.start(t);nextT[id]=t+b.duration;
+ const name=(on?ps[id]:lobby[id])?.n;if(name&&$('spk'))$('spk').textContent='🔊 '+name;clearTimeout(hear.t);hear.t=setTimeout(()=>$('spk').textContent='',600)}
+const spk=document.createElement('div');spk.id='spk';spk.style.cssText='position:fixed;left:150px;top:60px;z-index:20;color:#3ddc84;font:14px sans-serif;pointer-events:none';document.body.append(spk);
 mb.onclick=async()=>{
- if(!mic){try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){say('لم يُسمح بالمايكروفون',3);return}}
- micOn=!micOn;label();gate()};
-function gate(){
- if(!mic||!PEER?.open)return;
- const list=on?ps.filter(p=>p.h&&p!==me):lobby.filter(x=>x.pid!==PEER.id);
- for(const p of list){
-  if(!p.pid)continue;let c=calls[p.pid];
-   const st=c?.call?.peerConnection?.connectionState;if(c&&(!c.call||st==='failed'||st==='closed')){c.call?.close();delete calls[p.pid];c=null}
-  if(!c){const track=mic.getAudioTracks()[0].clone();track.enabled=false;c=calls[p.pid]={track,call:PEER.call(p.pid,new MediaStream([track]))};
-   c.call.on('close',()=>delete calls[p.pid])}
-  c.track.enabled=micOn&&(!on||me.alive||!p.alive);
- }
-}
-setInterval(gate,200);
+ audio();
+ if(!mic){try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});capture()}catch(e){mic=null;say('تعذر فتح المايكروفون: '+e.name,4);return}}
+ micOn=!micOn;label()};
 applyLayout();menu();
 document.getElementById('boot').remove();
 </script>

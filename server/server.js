@@ -133,6 +133,10 @@ class Room{
    for(const p of this.ps)if(!p.h&&p.alive&&p!==imp){const b=this.ps.find(o=>o.body&&o.anim>2&&dist(o,p)<5&&los(o,p));if(b){this.meeting(p,b);return}}}
   if((this.netT=(this.netT||0)-dt)>0)return;this.netT=.08;
   this.all({t:'state',d:this.done,tl:this.tl,p:this.ps.map(p=>[+p.x.toFixed(2),+p.z.toFixed(2),+p.ry.toFixed(2),+p.y.toFixed(2)])})}
+ voice(ws,d){
+  if(d.length<2||d.length>1500)return;
+  const out=Buffer.concat([Buffer.from([this.clients.indexOf(ws)]),d]),dead=this.on&&ws.p&&!ws.p.alive;
+  for(const c of this.clients)if(c!==ws&&c.readyState===1&&c.bufferedAmount<64000&&(!dead||c.p&&!c.p.alive))c.send(out)}
  chat(ws,m){
   const now=Date.now();if(now-(ws.lastChat||0)<600)return;ws.lastChat=now;
   const s=text(m.m,120);if(!s)return;
@@ -177,7 +181,7 @@ const wss=new WebSocketServer({server,maxPayload:2048});
 wss.on('connection',ws=>{
  tx(ws,{t:'hello',app:'zill'});
  ws.alive=true;ws.on('pong',()=>ws.alive=true);ws.on('error',()=>{});
- ws.on('message',d=>{try{const m=JSON.parse(d);if(m&&typeof m.t==='string')handle(ws,m)}catch(e){console.error(e)}});
+ ws.on('message',(d,bin)=>{try{if(bin)return ws.room?.voice(ws,d);const m=JSON.parse(d);if(m&&typeof m.t==='string')handle(ws,m)}catch(e){console.error(e)}});
  ws.on('close',()=>ws.room?.remove(ws))});
 setInterval(()=>wss.clients.forEach(ws=>{if(!ws.alive)return ws.terminate();ws.alive=false;ws.ping()}),15000);
 server.listen(process.env.PORT||8080,()=>console.log('zill server ready'));

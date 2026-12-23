@@ -175,8 +175,8 @@ addEventListener('resize',resize);resize();
 scene.background=new THREE.Color(0x02060c);
 scene.fog=new THREE.Fog(0x02060c,3,20);
 const amb=new THREE.AmbientLight(0x6f8fbf,.3);scene.add(amb);
-const torch=new THREE.SpotLight(0xfff1d0,1.6,28,.55,.5);torch.target.position.set(0,0,-1);cam.add(torch,torch.target);
-const wings=[-.55,.55].map(x=>{const l=new THREE.SpotLight(0xfff1d0,0,22,.5,.6);l.target.position.set(x,0,-1);cam.add(l,l.target);return l});
+const torch=new THREE.SpotLight(0xfff1d0,1.6,28,.55,.5);torch.target.position.set(0,0,-1);scene.add(torch,torch.target);
+const wings=[-.55,.55].map(x=>{const l=new THREE.SpotLight(0xfff1d0,0,22,.5,.6);l.target.position.set(x,0,-1);scene.add(l,l.target);l.userData.x=x;return l});
 const mat=(c,o={})=>new THREE.MeshLambertMaterial({color:c,...o});
 function mesh(g,m,x,y,z,p=scene){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o}
 const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
@@ -400,7 +400,7 @@ function person(i,skin){
  mesh(new THREE.CircleGeometry(1.2,20),glow(.22),0,.04,1.3,lamp).rotation.x=-Math.PI/2;
  return{g,lamp,m,mix,play}
 }
-const CAM=3.4;let camD=CAM,camS=0,ps=[],me,imp,on=false,paused=true,yaw=0,pitch=0,cd=0,sabT=0,sabCd=0,done=0,goal=14,myTasks=[],flash=true,shake=0,killN=0,msgT=0,sus={},ventI=0;
+const CAM=2.5;let camD=CAM,camS=0,ps=[],me,imp,on=false,paused=true,yaw=0,pitch=0,cd=0,sabT=0,sabCd=0,done=0,goal=14,myTasks=[],flash=true,shake=0,killN=0,msgT=0,sus={},ventI=0;
 const say=(t,s=2.5)=>{$('msg').textContent=t;msgT=s;if(!on)setTimeout(()=>{if(!on&&$('msg').textContent===t)$('msg').textContent=''},s*1000)};
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function los(a,b){const side=(p,q,r)=>Math.sign((q.x-p.x)*(r.z-p.z)-(q.z-p.z)*(r.x-p.x));
@@ -588,8 +588,8 @@ function loop(now){
  cam.rotation.x=pitch;cam.rotation.y=yaw;
  if(me.alive){me.g.position.set(me.x,jy,me.z);me.g.rotation.y=me.face}
  // منظور الشخص الثالث: الكاميرا خلف اللاعب ولا تخترق الجدران
- const rx=cam.rotation.x,ry=cam.rotation.y,bx=Math.sin(ry)*Math.cos(rx),bz=Math.cos(ry)*Math.cos(rx),py=(me.alive?2.1:2.4)+jy;
- const rgx=Math.cos(ry),rgz=-Math.sin(ry);let side=0;while(side<.85&&!nearWall(me.x+rgx*(side+.1),me.z+rgz*(side+.1),.42))side+=.1;
+ const rx=cam.rotation.x,ry=cam.rotation.y,bx=Math.sin(ry)*Math.cos(rx),bz=Math.cos(ry)*Math.cos(rx),py=(me.alive?1.98:2.3)+jy;
+ const rgx=Math.cos(ry),rgz=-Math.sin(ry);let side=0;while(side<.7&&!nearWall(me.x+rgx*(side+.1),me.z+rgz*(side+.1),.42))side+=.1;
  camS+=((side)-camS)*(side<camS?1:1-Math.exp(-dt*8));const ox=me.x+rgx*camS,oz=me.z+rgz*camS;
  const fits=d=>{const x=ox+bx*d,z=oz+bz*d;return !nearWall(x,z,.42)&&!(py-Math.sin(rx)*d>3&&DOORS.some(w=>segDist(x,z,w)<.45))};
  let far=0;while(far<CAM&&fits(far+.1))far+=.1;
@@ -599,6 +599,13 @@ function loop(now){
  cam.position.set(ox+bx*camD+(R()-.5)*shake*.2,Math.max(.35,Math.min(lintel?3:WH-.3,py-Math.sin(rx)*camD))+(R()-.5)*shake*.2,oz+bz*camD);
  // المطاردة: منظور الشخص الأول (الشبح يبقى بمنظور ثالث)
  if(hunt()&&me.alive){me.g.visible=false;cam.position.set(me.x+(R()-.5)*shake*.1,(imp===me?1.9:1.65)+jy+(R()-.5)*shake*.1,me.z)}
+ // المصباح ينطلق من أمام صدر اللاعب باتجاه النظر
+ {const cp=Math.cos(rx),fx=-Math.sin(ry)*cp,fy=Math.sin(rx),fz=-Math.cos(ry)*cp,
+  lx=me.alive?me.x-Math.sin(ry)*.3:cam.position.x,lz=me.alive?me.z-Math.cos(ry)*.3:cam.position.z,ly=(me.alive?1.35+jy:cam.position.y)+hgt(lx,lz);
+  for(const l of [torch,...wings]){const s=l.userData.x||0;l.position.set(lx,ly,lz);l.target.position.set(lx+fx+Math.cos(ry)*s,ly+fy,lz+fz-Math.sin(ry)*s)}}
+ // عدسة أضيق للمنظور الثالث، وتتسع قليلاً مع الركض
+ {const want=(cam.aspect<1?84:hunt()&&me.alive?70:62)+(Math.hypot(joy.x,joy.y)>.5?5:0),f=cam.fov+(want-cam.fov)*(1-Math.exp(-dt*5));
+  if(Math.abs(f-cam.fov)>.01){cam.fov=f;cam.updateProjectionMatrix()}}
  doorTick(dt);tags();minimap();
  cam.position.y+=hgt(cam.position.x,cam.position.z);const lift=ps.map(p=>hgt(p.g.position.x,p.g.position.z));ps.forEach((p,i)=>p.g.position.y+=lift[i]);ren.render(scene,cam);ps.forEach((p,i)=>p.g.position.y-=lift[i]);
 }

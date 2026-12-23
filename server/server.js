@@ -54,7 +54,7 @@ class Room{
   this.seats();
   if(c.mode==='hunt')Object.assign(this.imp,P(576,592));
   this.all({t:'start',r,imp,mode:c.mode,kc:c.kc,dur:c.dur,tasks:c.tasks});
-  this.timer=setInterval(()=>this.tick(),50)}
+  this.timer=setInterval(()=>{try{this.tick()}catch(e){console.error(e)}},50)}
  seats(){const c=mid(ROOMS[0]);this.ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2})}
  kill(k,v){
   const hunt=this.mode==='hunt';this.all({t:'kill',k:k.i,v:v.i,n:this.killN++});
@@ -139,8 +139,8 @@ class Room{
   this.clients.forEach(c=>{if(!dead||c.p&&!c.p.alive)tx(c,msg)})}
  game(ws,m){
   const p=ws.p;if(!this.on||!p)return;
-  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=x;p.z=z;p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0))}return}
-  if(this.meet){if(m.t==='vote'&&p.alive&&!(p.i in this.votes)){this.votes[p.i]=+m.v;this.allVoted()}return}
+  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(81,Math.max(0,x));p.z=Math.min(56,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0))}return}
+  if(this.meet){if(m.t==='vote'&&p.alive&&!(p.i in this.votes)){const v=+m.v;if(v!==-1&&!this.ps[v]?.alive)return;this.votes[p.i]=v;this.allVoted()}return}
   const o=this.ps[m.t==='kill'?m.v:m.b];
   if(m.t==='kill'){if(p===this.imp&&p.alive&&o&&o!==p&&o.alive&&this.cd<=1&&dist(p,o)<4)this.kill(p,o)}
   else if(m.t==='report'){if(p.alive&&o&&o.body&&dist(p,o)<5)this.meeting(p,o)}
@@ -173,6 +173,7 @@ function handle(ws,m){
 const server=http.createServer((q,s)=>{s.writeHead(200,{'content-type':'text/plain; charset=utf-8'});s.end('zill server ok\n')});
 const wss=new WebSocketServer({server,maxPayload:2048});
 wss.on('connection',ws=>{
+ tx(ws,{t:'hello',app:'zill'});
  ws.alive=true;ws.on('pong',()=>ws.alive=true);ws.on('error',()=>{});
  ws.on('message',d=>{try{const m=JSON.parse(d);if(m&&typeof m.t==='string')handle(ws,m)}catch(e){console.error(e)}});
  ws.on('close',()=>ws.room?.remove(ws))});

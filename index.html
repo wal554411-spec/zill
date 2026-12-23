@@ -619,7 +619,7 @@ function roster(l,total=6){const bots=['سلمى','كريم','نورة','ياس�
  return[...l.map(x=>({...x,h:true})),...bots.slice(0,total-l.length).map((n,i)=>({n,s:free[i%free.length],h:false}))]}
 function solo(asImp){if(!ready())return;myIdx=0;conns=[];begin({r:roster([prof],soloBots+1),imp:asImp?0:1+(R()*soloBots|0),mode:soloMode})}
 const DEFSRV='__SERVER__';
-const BUILT=DEFSRV[0]==='_'?'':DEFSRV.trim(); // الرابط المدمج وقت البناء
+const BUILT='zill.onrender.com'; // رابط السيرفر الثابت
 let ws=null,myPeer=null,listT;
 // يعيد '' إن لم يُكتب عنوان، و null إن كان العنوان خاطئًا
 function srvURL(){const raw=(BUILT||prof.srv||'').trim();if(!raw)return'';

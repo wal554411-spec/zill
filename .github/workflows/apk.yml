@@ -10,12 +10,15 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - name: Prepare app
+        env:
+          SERVER_URL: ${{ vars.SERVER_URL }}
         run: |
           mkdir app www && cp index.html www/ && cd app
           npm init -y
           npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 three@0.128.0 peerjs@1.5.4 @capacitor/app@7
           cp node_modules/three/build/three.min.js node_modules/three/examples/js/loaders/GLTFLoader.js node_modules/peerjs/dist/peerjs.min.js ../www/
           sed -i -E 's#src="https://(cdnjs|cdn\.jsdelivr)[^"]*/([^/"]+\.js)"#src="\2"#g' ../www/index.html
+          sed -i "s|'__SERVER__'|'${SERVER_URL}'|" ../www/index.html
           mv ../www www
           npx cap init "Zill" com.zill.game --web-dir=www
           npx cap add android
@@ -23,6 +26,23 @@ jobs:
           cp -r ../icons/. android/app/src/main/res/
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
+      - name: Fixed signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::أضف السر KEYSTORE_B64 في إعدادات المستودع"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$HOME/zill.keystore"
+          cat >> app/android/app/build.gradle <<'GRADLE'
+          android {
+              signingConfigs { debug {
+                  storeFile file(System.getenv("HOME") + "/zill.keystore")
+                  storePassword "zillkey"
+                  keyAlias "zill"
+                  keyPassword "zillkey"
+              } }
+          }
+          GRADLE
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" app/android/app/build.gradle
       - name: Build
         run: cd app/android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4

@@ -1,6 +1,6 @@
 // سيرفر ظل المحطة: كل منطق الأونلاين هنا، والهواتف ترسل حركتها وأفعالها فقط
 const http=require('http'),{WebSocketServer}=require('ws');
-const {P,pushOut,rooms:ROOMS,mid,spots,dist,los,path}=require('./map');
+const {setMap,P2,P,pushOut,rooms:ROOMS,mid,spots,dist,los,path}=require('./map');
 const R=Math.random,pick=a=>a[R()*a.length|0];
 const BOTS=['سلمى','كريم','نورة','ياسين','أمين'],rooms=new Map();
 const num=(v,list,d)=>list.includes(+v)?+v:d;
@@ -9,7 +9,7 @@ const tx=(ws,m)=>{if(ws.readyState===1)ws.send(JSON.stringify(m))};
 
 class Room{
  constructor(code,pub,owner){Object.assign(this,{code,clients:[],owner,on:false,meet:false,
-  cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',pick:-1,vote:60,kc:18,dur:150,tasks:14}})}
+  cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0}})}
  all(m){this.clients.forEach(c=>tx(c,m))}
  total(){return this.clients.length+Math.min(this.cfg.bots,this.cfg.max-this.clients.length)}
  lobby(only){const l=this.clients.map(c=>c.prof);
@@ -30,6 +30,7 @@ class Room{
  stop(){this.on=this.meet=false;clearInterval(this.timer);clearTimeout(this.voteT);clearTimeout(this.outT)}
  set(m){
   const c=this.cfg;
+  if('map'in m)c.map=num(m.map,[0,1],c.map);
   if('name'in m)c.name=text(m.name,20)||c.name;
   if('pub'in m)c.pub=!!m.pub;
   if('max'in m)c.max=Math.max(this.clients.length,num(m.max,[2,3,4,5,6],c.max));
@@ -52,10 +53,10 @@ class Room{
   this.clients.forEach((x,i)=>{x.p=this.ps[i];x.away=false;tx(x,{t:'you',i})});
   Object.assign(this,{on:true,meet:false,imp:this.ps[imp],mode:c.mode,tl:c.dur,done:0,goal:Math.round(c.tasks*n/6),cd:c.mode==='hunt'?5:12,sabT:0,sabCd:r[imp].h?0:20,sus:{},killN:0,last:Date.now()});
   this.seats();
-  if(c.mode==='hunt')Object.assign(this.imp,P(576,592));
-  this.all({t:'start',r,imp,mode:c.mode,kc:c.kc,dur:c.dur,tasks:c.tasks});
+  if(c.mode==='hunt')Object.assign(this.imp,c.map?P2(432,342):P(576,592));
+  this.all({t:'start',r,imp,map:c.map,mode:c.mode,kc:c.kc,dur:c.dur,tasks:c.tasks});
   this.timer=setInterval(()=>{try{this.tick()}catch(e){console.error(e)}},50)}
- seats(){const c=mid(ROOMS[0]);this.ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2})}
+ seats(){setMap(this.cfg.map);const c=mid(ROOMS[0]);this.ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2})}
  kill(k,v){
   const hunt=this.mode==='hunt';this.all({t:'kill',k:k.i,v:v.i,n:this.killN++});
   v.alive=false;v.body=!hunt;v.anim=.001;this.cd=hunt?5:this.cfg.kc;
@@ -99,7 +100,7 @@ class Room{
   if(!p.path.length){let t=pick(spots);
    if(p===this.imp&&this.cd<=0)t=pick(this.ps.filter(o=>o!==p&&o.alive));
    p.path=path(p,t)}
-  const t=p.path[0],d=dist(p,t),s=(p===this.imp?4:3.3)*dt;
+  const t=p.path[0],d=t.tp?0:dist(p,t),s=(p===this.imp?4:3.3)*dt;
   if(d<=s){p.x=t.x;p.z=t.z;p.path.shift();if(!p.path.length){p.wait=2+R()*4;if(p!==this.imp&&this.done<this.goal-1&&R()<.5)this.done++}}
   else{p.x+=(t.x-p.x)/d*s;p.z+=(t.z-p.z)/d*s;p.ry=Math.atan2(t.x-p.x,t.z-p.z)}}
  huntBot(p,dt){
@@ -112,10 +113,11 @@ class Room{
    if(p.wait>0){p.wait-=dt;return}
    if(!p.path.length)p.path=path(p,pick(spots))}
   let step=7.3*dt;
-  while(p.path.length&&step>0){const t=p.path[0],d=dist(p,t);
+  while(p.path.length&&step>0){const t=p.path[0],d=t.tp?0:dist(p,t);
    if(d<=step){p.x=t.x;p.z=t.z;step-=d;p.path.shift();if(!p.path.length&&p!==this.imp){p.wait=.5+R()*1.5;if(spots.some(k=>dist(k,p)<1)&&R()<.35)p.score+=50}}
    else{p.ry=Math.atan2(t.x-p.x,t.z-p.z);p.x+=(t.x-p.x)/d*step;p.z+=(t.z-p.z)/d*step;step=0}}}
  tick(){
+  setMap(this.cfg.map);
   const now=Date.now(),dt=Math.min(.1,(now-this.last)/1000);this.last=now;
   if(!this.on||this.meet)return;
   const hunt=this.mode==='hunt',imp=this.imp;
@@ -139,7 +141,7 @@ class Room{
   this.clients.forEach(c=>{if(!dead||c.p&&!c.p.alive)tx(c,msg)})}
  game(ws,m){
   const p=ws.p;if(!this.on||!p)return;
-  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(81,Math.max(0,x));p.z=Math.min(56,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0))}return}
+  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(82,Math.max(0,x));p.z=Math.min(170,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0))}return}
   if(this.meet){if(m.t==='vote'&&p.alive&&!(p.i in this.votes)){const v=+m.v;if(v!==-1&&!this.ps[v]?.alive)return;this.votes[p.i]=v;this.allVoted()}return}
   const o=this.ps[m.t==='kill'?m.v:m.b];
   if(m.t==='kill'){if(p===this.imp&&p.alive&&o&&o!==p&&o.alive&&this.cd<=1&&dist(p,o)<4)this.kill(p,o)}

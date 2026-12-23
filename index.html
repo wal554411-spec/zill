@@ -403,6 +403,30 @@ function listener(){
  sk.updateMatrixWorld(true);sk.bind(new THREE.Skeleton(list));sk.frustumCulled=false;model.add(sk);
  const sides=LISTENER.b.LUpperArm[0]<0?['L','R']:['R','L'],pick_=k=>sides.map(s=>B[s+k]);
  return animate(model,m,pick_('UpperArm'),pick_('UpperLeg'),{root:B.Hips,base:LISTENER.b.Hips[1],chest:B.Spine,fores:pick_('LowerArm'),shins:pick_('LowerLeg'),head:B.Head})}
+// ذراعا الوحش في منظور الشخص الأول: نسخة من المجسم تحوي مثلثات الذراعين فقط
+let claws,clawAtk=0,clawT=0,clawPh=0;
+function makeClaws(){
+ const o=listener(),sk=o.model.children[0],B=n=>sk.skeleton.bones[LISTENER.b[n][3]];
+ const arm=new Set(['L','R'].flatMap(s=>['UpperArm','LowerArm','Hand'].map(k=>LISTENER.b[s+k][3])));
+ const J=listenerGeo.attributes.skinIndex,W=listenerGeo.attributes.skinWeight,I=listenerGeo.index.array,out=[];
+ const isArm=v=>{let a=0,all=0;for(let k=0;k<4;k++){const w=W.array[v*4+k];all+=w;if(arm.has(J.array[v*4+k]))a+=w}return a>all*.6};
+ for(let i=0;i<I.length;i+=3)if(isArm(I[i])&&isArm(I[i+1])&&isArm(I[i+2]))out.push(I[i],I[i+1],I[i+2]);
+ const g=listenerGeo.clone();g.setIndex(out);sk.geometry=g;
+ // التصغير حول الكاميرا يُبقي الشكل نفسه ولا يدع المخالب تخترق الجدران
+ const root=new THREE.Group();root.scale.setScalar(.3);o.model.rotation.y=Math.PI;o.model.position.set(0,-2.17,.08);root.add(o.model);cam.add(root);
+ return{root,arms:['L','R'].map(s=>({s:Math.sign(LISTENER.b[s+'UpperArm'][0]),up:B(s+'UpperArm'),low:B(s+'LowerArm')}))}
+}
+function clawsTick(dt){
+ const show=on&&hunt()&&imp===me&&me.alive;
+ if(!show){if(claws)claws.root.visible=false;return}
+ if(!claws)claws=makeClaws();claws.root.visible=true;
+ const move=Math.min(1,Math.hypot(joy.x,joy.y));clawT+=dt;clawPh+=dt*11*move;clawAtk=Math.max(0,clawAtk-dt);
+ const k=1-clawAtk/.55,hit=clawAtk>0?Math.sin(Math.min(1,k*1.4)*Math.PI):0;
+ for(const a of claws.arms){
+  const sw=Math.sin(clawPh+(a.s>0?0:Math.PI))*move,br=Math.sin(clawT*1.7+a.s)*.04;
+  a.up.rotation.set(-.76+sw*.22+br-hit*.75,0,-a.s*.04+a.s*hit*-.18);
+  a.low.rotation.set(-1.25-sw*.15-br+hit*.55,0,0)}
+}
 function person(i,skin){
  const {model,m,mix,play}=astronaut(COLORS[skin]),g=new THREE.Group();g.add(model);
  scene.add(g);
@@ -467,7 +491,7 @@ function moveMe(dx,dz,dt){
  if(Math.hypot(bounce.x,bounce.z)>.2){walk(me,bounce.x*dt,bounce.z*dt);const k=Math.exp(-7*dt);bounce.x*=k;bounce.z*=k}
 }
 function seats(){const c=mid(rooms[0]);ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2;p.g.position.set(p.x,0,p.z)});yaw=Math.atan2(me.x-c.x,me.z-c.z);me.face=yaw+Math.PI;me.g.rotation.y=me.face;camD=CAM}
-function doKill(k,v){k.mix.attack&&k.mix.attack();
+function doKill(k,v){k.mix.attack&&k.mix.attack();if(k===me)clawAtk=.55;
  v.alive=false;v.body=!hunt();v.anim=.001;v.style=hunt()?2:killN%3;killN++;cd=hunt()?5:KC;
  if(hunt()){k.score+=100;v.score+=Math.round(HUNT_T-tl);if(k===me)myPts+=100;if(v===me)myPts+=Math.round(HUNT_T-tl);setTimeout(()=>{if(!v.alive)v.g.visible=false},1800)}
  if(v.style===0){v.m.color.set(0x88ccff);v.mix.timeScale=0}else v.play('Death');
@@ -625,7 +649,7 @@ function loop(now){
  // عدسة أضيق للمنظور الثالث، وتتسع قليلاً مع الركض
  {const want=(cam.aspect<1?84:firstP()?70:62)+(Math.hypot(joy.x,joy.y)>.5?5:0),f=cam.fov+(want-cam.fov)*(1-Math.exp(-dt*5));
   if(Math.abs(f-cam.fov)>.01){cam.fov=f;cam.updateProjectionMatrix()}}
- doorTick(dt);tags();minimap();
+ clawsTick(dt);doorTick(dt);tags();minimap();
  cam.position.y+=hgt(cam.position.x,cam.position.z);const lift=ps.map(p=>hgt(p.g.position.x,p.g.position.z));ps.forEach((p,i)=>p.g.position.y+=lift[i]);ren.render(scene,cam);ps.forEach((p,i)=>p.g.position.y-=lift[i]);
 }
 requestAnimationFrame(loop);

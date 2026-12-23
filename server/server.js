@@ -1,6 +1,6 @@
 // سيرفر ظل المحطة: كل منطق الأونلاين هنا، والهواتف ترسل حركتها وأفعالها فقط
 const http=require('http'),{WebSocketServer}=require('ws');
-const {setMap,P2,P,pushOut,rooms:ROOMS,mid,spots,dist,los,path}=require('./map');
+const {setMap,L2,P,pushOut,rooms:ROOMS,mid,spots,dist,los,path}=require('./map');
 const R=Math.random,pick=a=>a[R()*a.length|0];
 const BOTS=['سلمى','كريم','نورة','ياسين','أمين'],rooms=new Map();
 const num=(v,list,d)=>list.includes(+v)?+v:d;
@@ -53,7 +53,7 @@ class Room{
   this.clients.forEach((x,i)=>{x.p=this.ps[i];x.away=false;tx(x,{t:'you',i})});
   Object.assign(this,{on:true,meet:false,imp:this.ps[imp],mode:c.mode,tl:c.dur,done:0,goal:Math.round(c.tasks*n/6),cd:c.mode==='hunt'?5:12,sabT:0,sabCd:r[imp].h?0:20,sus:{},killN:0,last:Date.now()});
   this.seats();
-  if(c.mode==='hunt')Object.assign(this.imp,c.map?P2(432,342):P(576,592));
+  if(c.mode==='hunt')Object.assign(this.imp,c.map?L2(51,22):P(576,592));
   this.all({t:'start',r,imp,map:c.map,mode:c.mode,kc:c.kc,dur:c.dur,tasks:c.tasks});
   this.timer=setInterval(()=>{try{this.tick()}catch(e){console.error(e)}},50)}
  seats(){setMap(this.cfg.map);const c=mid(ROOMS[0]);this.ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2})}
@@ -141,7 +141,7 @@ class Room{
   this.clients.forEach(c=>{if(!dead||c.p&&!c.p.alive)tx(c,msg)})}
  game(ws,m){
   const p=ws.p;if(!this.on||!p)return;
-  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(82,Math.max(0,x));p.z=Math.min(170,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0))}return}
+  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(82,Math.max(0,x));p.z=Math.min(182,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0))}return}
   if(this.meet){if(m.t==='vote'&&p.alive&&!(p.i in this.votes)){const v=+m.v;if(v!==-1&&!this.ps[v]?.alive)return;this.votes[p.i]=v;this.allVoted()}return}
   const o=this.ps[m.t==='kill'?m.v:m.b];
   if(m.t==='kill'){if(p===this.imp&&p.alive&&o&&o!==p&&o.alive&&this.cd<=1&&dist(p,o)<4)this.kill(p,o)}

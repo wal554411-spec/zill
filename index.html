@@ -43,6 +43,10 @@ h1{font-size:30px!important;text-shadow:0 0 18px #ffb34788}
 #keys{position:fixed;bottom:6px;width:100%;text-align:center;font-size:13px;opacity:.7;pointer-events:none}
 #rot{display:none;position:fixed;inset:0;z-index:99;background:var(--ink);place-items:center;font-size:24px}
 @media (orientation:portrait) and (pointer:coarse){#rot{display:grid}}
+#stick{pointer-events:none}
+#aim{position:fixed;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #000a;pointer-events:none}
+#sens{position:fixed;top:4px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;direction:ltr;opacity:.75}
+#sens input{width:130px;padding:0;border:0;background:none}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 </head>
@@ -50,6 +54,8 @@ h1{font-size:30px!important;text-shadow:0 0 18px #ffb34788}
 <div id="look"></div>
 <div id="top"><div id="info"></div><canvas id="map" width="135" height="105"></canvas></div>
 <div id="msg"></div>
+<div id="aim"></div>
+<div id="sens">⚙<input type="range" min="0.4" max="2.2" step="0.1" aria-label="حساسية الكاميرا"></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="btns">
 <button id="sab">قطع الكهرباء</button><button id="vent">تهوية</button>
@@ -208,13 +214,21 @@ function task(s){
 
 // اللمس
 const joy={x:0,y:0,id:null};let lk=null;
-function moveJoy(e){const r=$('stick').getBoundingClientRect();let x=(e.clientX-r.left-60)/45,y=(e.clientY-r.top-60)/45;const l=Math.max(1,Math.hypot(x,y));joy.x=x/l;joy.y=y/l;$('knob').style.transform=`translate(${joy.x*36}px,${joy.y*36}px)`}
-$('stick').onpointerdown=e=>{joy.id=e.pointerId;$('stick').setPointerCapture(e.pointerId);moveJoy(e)};
-$('stick').onpointermove=e=>{if(e.pointerId===joy.id)moveJoy(e)};
-$('stick').onpointerup=$('stick').onpointercancel=()=>{joy.id=null;joy.x=joy.y=0;$('knob').style.transform=''};
-$('look').onpointerdown=e=>{lk={id:e.pointerId,x:e.clientX,y:e.clientY};$('look').setPointerCapture(e.pointerId)};
-$('look').onpointermove=e=>{if(!lk||e.pointerId!==lk.id)return;yaw-=(e.clientX-lk.x)*.0095;pitch=Math.max(-.9,Math.min(.9,pitch-(e.clientY-lk.y)*.0065));lk.x=e.clientX;lk.y=e.clientY};
-$('look').onpointerup=$('look').onpointercancel=()=>lk=null;
+// نصف الشاشة الأيسر: عصا تظهر تحت الإصبع. الباقي: تدوير الكاميرا. كل إصبع مستقل.
+const L0=$('look'),ST=$('stick');let jx=0,jz=0;
+const stopJoy=()=>{joy.id=null;joy.x=joy.y=0;$('knob').style.transform='';ST.style.left=ST.style.top=ST.style.bottom=''};
+function moveJoy(e){let x=(e.clientX-jx)/50,y=(e.clientY-jz)/50;const l=Math.hypot(x,y),k=l<.12?0:1/Math.max(1,l);joy.x=x*k;joy.y=y*k;$('knob').style.transform=`translate(${joy.x*36}px,${joy.y*36}px)`}
+L0.onpointerdown=e=>{
+ if(joy.id===null&&e.clientX<innerWidth*.4){joy.id=e.pointerId;jx=e.clientX;jz=e.clientY;ST.style.left=jx-60+'px';ST.style.top=jz-60+'px';ST.style.bottom='auto'}
+ else if(!lk)lk={id:e.pointerId,x:e.clientX,y:e.clientY};else return;
+ L0.setPointerCapture(e.pointerId)};
+L0.onpointermove=e=>{
+ if(e.pointerId===joy.id)return moveJoy(e);
+ if(!lk||e.pointerId!==lk.id)return;const k=prof.sens||1;
+ yaw-=(e.clientX-lk.x)*.0095*k;pitch=Math.max(-.9,Math.min(.9,pitch-(e.clientY-lk.y)*.0065*k));lk.x=e.clientX;lk.y=e.clientY};
+L0.onpointerup=L0.onpointercancel=L0.onlostpointercapture=e=>{if(e.pointerId===joy.id)stopJoy();if(lk&&e.pointerId===lk.id)lk=null};
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('blur',()=>{lk=null;stopJoy()});
 let tg={};
 const act=(id,f)=>$(id).onpointerdown=()=>{if(on&&!paused)f()};
 act('kill',()=>{if(tg.kill)send({t:'kill',v:tg.kill.i})});
@@ -244,10 +258,12 @@ function minimap(){
  if(imp!==me)myTasks.forEach(s=>dot(s,'#55ffaa'));else vents.forEach(v=>dot(v,'#e2475b'));
  dot(me,'#fff');
 }
-let last=performance.now();
+let last=performance.now(),fr=0,ft=0,pr=Math.min(devicePixelRatio,1.5);
+// خفض دقة الرسم تلقائياً إذا كان الهاتف بطيئاً
+function autoQuality(ms){if(!on||ms>500){fr=ft=0;return}fr++;ft+=ms;if(ft<2000)return;if(fr*1000/ft<40&&pr>.75){pr=Math.max(.75,pr-.25);ren.setPixelRatio(pr);resize()}fr=ft=0}
 function loop(now){
  requestAnimationFrame(loop);
- const dt=Math.min(.05,(now-last)/1000);last=now;
+ autoQuality(now-last);const dt=Math.min(.05,(now-last)/1000);last=now;
  jumpTick(dt);netTick(dt);
  if(!me){ren.render(scene,cam);return}
  if(on&&!meetOn){
@@ -293,10 +309,10 @@ function loop(now){
  torch.intensity=flash?(dark?3.2:1.7):0;wings.forEach(w=>w.intensity=flash&&dark?2.2:0);
  spots.forEach(s=>s.m.visible=!isI);
  $('info').innerHTML=`${isI?'الدخيل':'باحث'}${me.alive?'':' (شبح)'}<br>المهام ${done}/${goal}<br>${isI?(cd>0?'القتل بعد '+Math.ceil(cd)+' ث':'القتل جاهز'):'مهامك: '+(myTasks.map(s=>s.room).join('، ')||'انتهت')}`;
- const sm=1-Math.exp(-dt*25);cam.rotation.x+=(pitch-cam.rotation.x)*sm;cam.rotation.y+=(yaw-cam.rotation.y)*sm;
+ cam.rotation.x=pitch;cam.rotation.y=yaw;
  if(me.alive){me.g.position.set(me.x,jy,me.z);me.g.rotation.y=me.face}
  // منظور الشخص الثالث: الكاميرا خلف اللاعب ولا تخترق الجدران
- const rx=cam.rotation.x,ry=cam.rotation.y,bx=Math.sin(ry)*Math.cos(rx),bz=Math.cos(ry)*Math.cos(rx),py=(me.alive?1.9:2.3)+jy;
+ const rx=cam.rotation.x,ry=cam.rotation.y,bx=Math.sin(ry)*Math.cos(rx),bz=Math.cos(ry)*Math.cos(rx),py=(me.alive?2.1:2.4)+jy;
  const fits=d=>{const x=me.x+bx*d,z=me.z+bz*d;return[[-.25,-.25],[.25,-.25],[-.25,.25],[.25,.25]].every(([a,c])=>open(x+a,z+c))};
  let far=0;while(far<CAM&&fits(far+.1))far+=.1;
  camD=far<camD?far:camD+(far-camD)*(1-Math.exp(-dt*6));
@@ -320,6 +336,7 @@ let conns=[],hostConn=null,myIdx=0,meetOn=false,votes={},voteT,chats=[],netT=0,l
 const isHost=()=>!hostConn;
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let prof={n:'',s:0};try{prof=JSON.parse(localStorage.getItem('zill'))||prof}catch(e){}
+$('sens').querySelector('input').value=prof.sens||1;$('sens').querySelector('input').oninput=e=>{prof.sens=+e.target.value;try{localStorage.setItem('zill',JSON.stringify(prof))}catch(x){}};
 const emit=m=>{conns.forEach(c=>c.open&&c.send(m));onEvent(m)};
 const send=m=>hostConn?hostConn.send(m):onHost(m,0);
 

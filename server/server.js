@@ -1,6 +1,7 @@
 // سيرفر ظل المحطة: كل منطق الأونلاين هنا، والهواتف ترسل حركتها وأفعالها فقط
 const http=require('http'),{WebSocketServer}=require('ws');
 const {setMap,L2,P,pushOut,rooms:ROOMS,mid,spots,dist,los,path}=require('./map');
+const {battleSpawn,battleFire,battleTick}=require('./battle');
 const R=Math.random,pick=a=>a[R()*a.length|0];
 const BOTS=['سلمى','كريم','نورة','ياسين','أمين'],rooms=new Map();
 const num=(v,list,d)=>list.includes(+v)?+v:d;
@@ -9,7 +10,7 @@ const tx=(ws,m)=>{if(ws.readyState===1)ws.send(JSON.stringify(m))};
 
 class Room{
  constructor(code,pub,owner){Object.assign(this,{code,clients:[],owner,on:false,meet:false,
-  cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0}})}
+  cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}})}
  all(m){this.clients.forEach(c=>tx(c,m))}
  total(){return this.clients.length+Math.min(this.cfg.bots,this.cfg.max-this.clients.length)}
  lobby(only){const l=this.clients.map(c=>c.prof);
@@ -35,16 +36,17 @@ class Room{
   if('pub'in m)c.pub=!!m.pub;
   if('max'in m)c.max=Math.max(this.clients.length,num(m.max,[2,3,4,5,6],c.max));
   if('bots'in m)c.bots=num(m.bots,[0,1,2,3,4,5],c.bots);
-  if('mode'in m&&['classic','hunt'].includes(m.mode))c.mode=m.mode;
+  if('mode'in m&&['classic','hunt','battle'].includes(m.mode))c.mode=m.mode;
   if('pick'in m)c.pick=num(m.pick,[-1,...this.clients.keys()],-1);
   if('vote'in m)c.vote=num(m.vote,[30,60,90],c.vote);
   if(m.view==='fp'||m.view==='tp')c.view=m.view;
   if('kc'in m)c.kc=num(m.kc,[12,18,30],c.kc);
   if('dur'in m)c.dur=num(m.dur,[90,150,240],c.dur);
+  if('frags'in m)c.frags=num(m.frags,[10,15,25],c.frags);
   if('tasks'in m)c.tasks=num(m.tasks,[8,14,20],c.tasks);
   this.lobby()}
  start(ws){
-  const c=this.cfg,n=this.total(),min=c.mode==='hunt'?2:4;
+  const c=this.cfg,n=this.total(),min=c.mode==='classic'?4:2;
   if(this.on)return;
   if(n<min)return tx(ws,{t:'err',m:`هذا النمط يحتاج ${min} لاعبين على الأقل، أضف بوتات`});
   const used=this.clients.map(x=>x.prof.s),free=[0,1,2,3,4,5].filter(i=>!used.includes(i));
@@ -55,8 +57,10 @@ class Room{
   Object.assign(this,{on:true,meet:false,imp:this.ps[imp],mode:c.mode,tl:c.dur,done:0,goal:Math.round(c.tasks*n/6),cd:c.mode==='hunt'?5:12,sabT:0,sabCd:r[imp].h?0:20,sus:{},killN:0,last:Date.now()});
   this.seats();
   if(c.mode==='hunt')Object.assign(this.imp,c.map?L2(51,22):P(576,592));
-  this.all({t:'start',r,imp,map:c.map,mode:c.mode,view:c.view,kc:c.kc,dur:c.dur,tasks:c.tasks});
+  this.all({t:'start',r,imp,map:c.map,mode:c.mode,view:c.view,kc:c.kc,dur:c.dur,tasks:c.tasks,frags:c.frags});
+  if(c.mode==='battle'){this.tl=300;this.ps.forEach(p=>{p.alive=false;p.w=p.h?3:[1,2,3][R()*3|0]});this.ps.forEach(p=>battleSpawn(p,this.ps,this.env()))}
   this.timer=setInterval(()=>{try{this.tick()}catch(e){console.error(e)}},50)}
+ env(){return{rooms:ROOMS,mid,pushOut,dist,los,path,now:()=>Date.now()/1000,emit:m=>this.all(m)}}
  seats(){setMap(this.cfg.map);const c=mid(ROOMS[0]);this.ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2})}
  kill(k,v){
   const hunt=this.mode==='hunt';this.all({t:'kill',k:k.i,v:v.i,n:this.killN++});
@@ -65,7 +69,7 @@ class Room{
   this.ps.forEach(w=>{if(w.alive&&w!==k&&dist(w,v)<12&&los(w,v))this.sus[w.i]=k});
   this.check()}
  check(){
-  if(!this.on)return;
+  if(!this.on||this.mode==='battle')return;
   const crew=this.ps.filter(p=>p.alive&&p!==this.imp).length;
   if(this.mode==='hunt'){if(!crew)this.end(true);return}
   if(!this.imp.alive)this.end(false);else if(crew<=1)this.end(true);else if(this.done>=this.goal)this.end(false)}
@@ -74,6 +78,7 @@ class Room{
   if(this.mode==='hunt'){const el=this.cfg.dur-Math.max(0,this.tl);
    this.ps.forEach(p=>{if(p===this.imp){if(impWon)p.score+=Math.round(2*Math.max(0,this.tl))}else if(p.alive)p.score+=Math.round(el)+100});
    sc=this.ps.map(p=>p.score)}
+  if(this.mode==='battle')sc=this.ps.map(p=>p.score);
   this.stop();this.clients.forEach(c=>{c.away=true;c.p=null});this.all({t:'end',impWon,sc})}
  sab(){if(this.meet||this.sabCd>0||this.mode==='hunt')return;this.sabT=12;this.sabCd=35;this.all({t:'sab'})}
  meeting(by,body){
@@ -122,6 +127,9 @@ class Room{
   const now=Date.now(),dt=Math.min(.1,(now-this.last)/1000);this.last=now;
   if(!this.on||this.meet)return;
   const hunt=this.mode==='hunt',imp=this.imp;
+  if(this.mode==='battle'){this.tl=Math.max(0,this.tl-dt);
+   if(battleTick(this.ps,dt,this.cfg.frags,this.tl,this.env()))return this.end(false);
+   return this.sendState(dt)}
   this.cd-=dt;this.sabT-=dt;this.sabCd-=dt;
   for(const p of this.ps){if(p.body)p.anim+=dt;if(!p.h&&p.alive)hunt?this.huntBot(p,dt):this.bot(p,dt);if(!this.on||this.meet)return}
   if(hunt){this.tl=Math.max(0,this.tl-dt);
@@ -132,21 +140,24 @@ class Room{
     if(this.cd<=0){const v=this.ps.find(o=>o!==imp&&o.alive&&dist(o,imp)<2&&!this.ps.some(w=>w!==o&&w!==imp&&w.alive&&dist(w,imp)<9&&los(w,imp)));
      if(v){this.kill(imp,v);if(!this.on)return;imp.path=path(imp,pick(spots));imp.wait=0}}}
    for(const p of this.ps)if(!p.h&&p.alive&&p!==imp){const b=this.ps.find(o=>o.body&&o.anim>2&&dist(o,p)<5&&los(o,p));if(b){this.meeting(p,b);return}}}
+  this.sendState(dt)}
+ sendState(dt){
   if((this.netT=(this.netT||0)-dt)>0)return;this.netT=.08;
-  this.all({t:'state',d:this.done,tl:this.tl,p:this.ps.map(p=>[+p.x.toFixed(2),+p.z.toFixed(2),+p.ry.toFixed(2),+p.y.toFixed(2)])})}
+  this.all({t:'state',d:this.done,tl:this.tl,p:this.ps.map(p=>[+p.x.toFixed(2),+p.z.toFixed(2),+p.ry.toFixed(2),+p.y.toFixed(2),p.w||0])})}
  voice(ws,d){
   if(d.length<2||d.length>1500)return;
-  const out=Buffer.concat([Buffer.from([this.clients.indexOf(ws)]),d]),dead=this.on&&ws.p&&!ws.p.alive;
+  const out=Buffer.concat([Buffer.from([this.clients.indexOf(ws)]),d]),dead=this.on&&this.mode!=='battle'&&ws.p&&!ws.p.alive;
   for(const c of this.clients)if(c!==ws&&c.readyState===1&&c.bufferedAmount<64000&&(!dead||c.p&&!c.p.alive))c.send(out)}
  chat(ws,m){
   const now=Date.now();if(now-(ws.lastChat||0)<600)return;ws.lastChat=now;
   const s=text(m.m,120);if(!s)return;
-  const p=this.on?ws.p:null,dead=!!p&&!p.alive;
+  const p=this.on?ws.p:null,dead=this.mode!=='battle'&&!!p&&!p.alive;
   const msg={t:'chat',n:ws.prof.n,s:ws.prof.s,m:s,dead};
   this.clients.forEach(c=>{if(!dead||c.p&&!c.p.alive)tx(c,msg)})}
  game(ws,m){
   const p=ws.p;if(!this.on||!p)return;
-  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(82,Math.max(0,x));p.z=Math.min(182,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0))}return}
+  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(82,Math.max(0,x));p.z=Math.min(182,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0));if(Number.isInteger(m.w)&&m.w>=0&&m.w<6)p.w=m.w}return}
+  if(this.mode==='battle'){if(m.t==='fire'){setMap(this.cfg.map);battleFire(this.ps,p,+m.w,+m.v,!!m.h,this.env())}return}
   if(this.meet){if(m.t==='vote'&&p.alive&&!(p.i in this.votes)){const v=+m.v;if(v!==-1&&!this.ps[v]?.alive)return;this.votes[p.i]=v;this.allVoted()}return}
   const o=this.ps[m.t==='kill'?m.v:m.b];
   if(m.t==='kill'){if(p===this.imp&&p.alive&&o&&o!==p&&o.alive&&this.cd<=1&&dist(p,o)<4)this.kill(p,o)}

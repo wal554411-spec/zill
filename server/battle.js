@@ -1,0 +1,45 @@
+// ===== منطق القتال: نسخة واحدة تستعملها اللعبة والسيرفر (check.js يتأكد من تطابقهما) =====
+const GUNS=[
+ {id:'fists',n:'قبضة',dmg:20,rate:.45,range:2.3,mag:0,reload:0,spread:0,auto:false},
+ {id:'pistol',n:'مسدس',dmg:22,rate:.26,range:40,mag:12,reload:1.3,spread:.012,auto:false},
+ {id:'pdw',n:'رشاش قصير',dmg:13,rate:.085,range:35,mag:30,reload:1.7,spread:.04,auto:true},
+ {id:'carbine',n:'كاربين',dmg:19,rate:.13,range:55,mag:30,reload:2,spread:.018,auto:true},
+ {id:'dmr',n:'قنّاصة',dmg:55,rate:.75,range:70,mag:8,reload:2.4,spread:.002,auto:false},
+ {id:'lmg',n:'رشاش ثقيل',dmg:17,rate:.11,range:55,mag:75,reload:3.8,spread:.045,auto:true}];
+const gunOf=i=>GUNS[i]||GUNS[0];
+function battleSpawn(p,ps,env){
+ let best=null,bv=-1;
+ for(const r of env.rooms){const q=env.mid(r);env.pushOut(q);const v=Math.min(60,...ps.filter(o=>o!==p&&o.alive).map(o=>env.dist(q,o)))+Math.random()*8;if(v>bv){bv=v;best=q}}
+ Object.assign(p,{x:best.x,z:best.z,hp:100,alive:true,wait:0,path:[],back:0});
+ env.emit({t:'spawn',i:p.i,x:+best.x.toFixed(2),z:+best.z.toFixed(2)})}
+// طلقة من k بالسلاح w على v (أو -1 إن لم تصب). تعيد false إن رُفضت
+function battleFire(ps,k,w,v,head,env){
+ const g=GUNS[w],now=env.now();
+ if(!g||!k||!k.alive)return false;
+ k.next=Math.max(k.next||0,now-.3);if(k.next>now+.3)return false;k.next+=g.rate;k.w=w;
+ const o=ps[v];const m={t:'shot',k:k.i,w,v:-1};
+ if(o&&o!==k&&o.alive&&env.dist(k,o)<=g.range+1.5&&env.los(k,o)){
+  o.hp-=Math.round(g.dmg*(head&&w?1.6:1));m.v=o.i;
+  if(o.hp<=0){o.hp=0;o.alive=false;o.back=3;o.deaths=(o.deaths||0)+1;k.score=(k.score||0)+1;m.dead=true}
+  m.hp=o.hp;m.sc=k.score||0}
+ env.emit(m);return true}
+function battleBot(p,dt,ps,env){
+ const foes=ps.filter(o=>o!==p&&o.alive);if(!foes.length)return;
+ const t=foes.reduce((a,b)=>env.dist(p,b)<env.dist(p,a)?b:a),d=env.dist(p,t),g=gunOf(p.w);
+ const see=d<18&&env.los(p,t);
+ p.shot=(p.shot||0)-dt;p.seen=see?(p.seen||0)+dt:0;p.rp=(p.rp||0)-dt;
+ if(see){p.ry=Math.atan2(t.x-p.x,t.z-p.z);
+  // مهلة قبل أول طلقة ودقة محدودة حتى يبقى اللعب عادلاً
+  if(p.seen>.6&&p.shot<=0){p.shot=Math.max(.35,g.rate*3);
+   const hit=Math.random()<Math.max(.1,.5-d/40);battleFire(ps,p,p.w,hit?t.i:-1,false,env)}}
+ if(see&&d<7){p.path=[];return}
+ if(p.rp<=0||!p.path.length){p.rp=1+Math.random();p.path=env.path(p,t)}
+ let step=4.2*dt;
+ while(p.path.length&&step>0){const q=p.path[0],l=q.tp?0:env.dist(p,q);
+  if(l<=step){p.x=q.x;p.z=q.z;step-=l;p.path.shift()}
+  else{if(!see)p.ry=Math.atan2(q.x-p.x,q.z-p.z);p.x+=(q.x-p.x)/l*step;p.z+=(q.z-p.z)/l*step;step=0}}}
+// تعيد true عند انتهاء الجولة
+function battleTick(ps,dt,goal,left,env){
+ for(const p of ps){if(!p.alive){p.back-=dt;if(p.back<=0)battleSpawn(p,ps,env)}else if(!p.h)battleBot(p,dt,ps,env)}
+ return left<=0||ps.some(p=>(p.score||0)>=goal)}
+module.exports={GUNS,battleSpawn,battleFire,battleTick};

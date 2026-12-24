@@ -15,5 +15,8 @@ for(const n of['BLOCKS','WALLS','DOORS','PROPS','rooms','vents','spots','ROOMS2'
  if(!a||!b)fail('لم أجد '+n+' في أحد الملفين');
  else if(clean(a)!==clean(b))fail(n+' مختلف بين index.html و server/map.js');
 }
+// منطق القتال يجب أن يتطابق
+if(fs.existsSync('server/battle.js')){const core=fs.readFileSync('server/battle.js','utf8').replace(/\r/g,'').split('module.exports')[0],m=html.match(/\/\/<battle>\n([\s\S]*?)\/\/<\/battle>/);
+ if(!m||m[1]!==core)fail('server/battle.js مختلف عن منطق القتال في index.html')}
 console.log(bad?`يوجد ${bad} مشكلة، لا ترفع`:'✅ كل شيء سليم');
 process.exit(bad?1:0);

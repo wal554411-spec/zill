@@ -3,22 +3,23 @@ const http=require('http'),{WebSocketServer}=require('ws');
 const {setMap,L2,P,pushOut,rooms:ROOMS,mid,spots,dist,los,path}=require('./map');
 const {battleSpawn,battleFire,battleTick}=require('./battle');
 const R=Math.random,pick=a=>a[R()*a.length|0];
-const BOTS=['سلمى','كريم','نورة','ياسين','أمين'],rooms=new Map();
+const BOTS=['سلمى','كريم','نورة','ياسين','أمين','ليلى','سامي'],rooms=new Map();
 const num=(v,list,d)=>list.includes(+v)?+v:d;
 const text=(v,n)=>String(v??'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,n);
 const tx=(ws,m)=>{if(ws.readyState===1)ws.send(JSON.stringify(m))};
 
+const giveTeams=r=>{const n=[0,0];r.forEach(p=>{if(p.h){p.tm=p.tm?1:0;n[p.tm]++}});r.forEach(p=>{if(!p.h){p.tm=n[0]<=n[1]?0:1;n[p.tm]++}});r.forEach(p=>p.n=(p.tm?'🔴 ':'🔵 ')+p.n);return n};
 class Room{
  constructor(code,pub,owner){Object.assign(this,{code,clients:[],owner,on:false,meet:false,
-  cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}})}
+  cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',team:0,view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}})}
  all(m){this.clients.forEach(c=>tx(c,m))}
  total(){return this.clients.length+Math.min(this.cfg.bots,this.cfg.max-this.clients.length)}
  lobby(only){const l=this.clients.map(c=>c.prof);
   if(this.on&&!only)return;
   (only?[only]:this.clients.filter(c=>!c.away)).forEach(c=>tx(c,{t:'lobby',code:this.code,l,cfg:this.cfg,me:this.clients.indexOf(c),owner:this.clients.indexOf(this.owner),on:this.on}))}
- color(want){const used=this.clients.map(c=>c.prof.s);return used.includes(want)?[0,1,2,3,4,5].find(i=>!used.includes(i)):want}
+ color(want){const used=this.clients.map(c=>c.prof.s);return used.includes(want)?[0,1,2,3,4,5,6,7].find(i=>!used.includes(i)):want}
  add(ws,m){
-  ws.prof={n:text(m.n,12)||'لاعب',s:this.color(num(m.s,[0,1,2,3,4,5],0)),pid:text(m.pid,64)};
+  ws.prof={n:text(m.n,12)||'لاعب',s:this.color(num(m.s,[0,1,2,3,4,5,6,7],0)),pid:text(m.pid,64)};
   ws.room=this;ws.away=false;this.clients.push(ws);this.lobby()}
  remove(ws){
   const i=this.clients.indexOf(ws);if(i<0)return;this.clients.splice(i,1);ws.room=null;
@@ -34,9 +35,11 @@ class Room{
   if('map'in m)c.map=num(m.map,[0,1],c.map);
   if('name'in m)c.name=text(m.name,20)||c.name;
   if('pub'in m)c.pub=!!m.pub;
-  if('max'in m)c.max=Math.max(this.clients.length,num(m.max,[2,3,4,5,6],c.max));
-  if('bots'in m)c.bots=num(m.bots,[0,1,2,3,4,5],c.bots);
+  if('max'in m)c.max=Math.max(this.clients.length,num(m.max,[2,3,4,5,6,7,8],c.max));
+  if('bots'in m)c.bots=num(m.bots,[0,1,2,3,4,5,6,7],c.bots);
   if('mode'in m&&['classic','hunt','battle'].includes(m.mode))c.mode=m.mode;
+  if('team'in m)c.team=num(m.team,[0,1],c.team);
+  if(c.mode!=='battle')c.max=Math.max(this.clients.length,Math.min(6,c.max));
   if('pick'in m)c.pick=num(m.pick,[-1,...this.clients.keys()],-1);
   if('vote'in m)c.vote=num(m.vote,[30,60,90],c.vote);
   if(m.view==='fp'||m.view==='tp')c.view=m.view;
@@ -53,11 +56,14 @@ class Room{
  start(ws){
   const c=this.cfg,n=this.total(),min=c.mode==='classic'?4:2;
   if(this.on)return;
+  if(c.mode!=='battle'&&this.clients.length>6)return tx(ws,{t:'err',m:'هذا النمط يتسع لستة لاعبين'});
+  if(c.mode==='battle'&&c.team&&c.bots<1&&new Set(this.clients.map(x=>x.prof.tm?1:0)).size<2)return tx(ws,{t:'err',m:'ضع لاعبًا على الأقل في كل فريق'});
   if(n<min)return tx(ws,{t:'err',m:`هذا النمط يحتاج ${min} لاعبين على الأقل، أضف بوتات`});
-  const used=this.clients.map(x=>x.prof.s),free=[0,1,2,3,4,5].filter(i=>!used.includes(i));
+  const used=this.clients.map(x=>x.prof.s),free=[0,1,2,3,4,5,6,7].filter(i=>!used.includes(i));
   const r=[...this.clients.map(x=>({...x.prof,h:true})),...BOTS.slice(0,n-this.clients.length).map((b,i)=>({n:b,s:free[i],h:false}))];
+  const tms=c.mode==='battle'&&c.team;if(tms){const k=giveTeams(r);if(k[0]>4||k[1]>4){return tx(ws,{t:'err',m:'أقصى حجم للفريق 4'})}}
   const imp=c.mode==='hunt'&&c.pick>=0?c.pick:R()*n|0;
-  this.ps=r.map((x,i)=>({n:x.n,s:x.s,h:x.h,i,x:0,z:0,ry:0,y:0,alive:true,body:false,anim:0,path:[],wait:0,score:0,rp:0,tasks:0,ws:this.clients[i]||null}));
+  this.ps=r.map((x,i)=>({team:tms?x.tm:-1,n:x.n,s:x.s,h:x.h,i,x:0,z:0,ry:0,y:0,alive:true,body:false,anim:0,path:[],wait:0,score:0,rp:0,tasks:0,ws:this.clients[i]||null}));
   this.clients.forEach((x,i)=>{x.p=this.ps[i];x.away=false;tx(x,{t:'you',i})});
   Object.assign(this,{on:true,meet:false,imp:this.ps[imp],mode:c.mode,tl:c.dur,done:0,goal:Math.round(c.tasks*n/6),cd:c.mode==='hunt'?5:12,sabT:0,sabCd:r[imp].h?0:20,sus:{},killN:0,last:Date.now()});
   this.seats();
@@ -189,8 +195,8 @@ function handle(ws,m){
  else if(m.t==='back'){ws.away=false;r.lobby(ws)}
  else if(m.t==='me'){ // جاهزية اللاعب ولون بدلته، في اللوبي فقط
   if(r.on||r.counting)return;
-  if('r'in m)ws.prof.r=!!m.r;
-  const s=num(m.s,[0,1,2,3,4,5],-1);if(s>=0&&!r.clients.some(c=>c!==ws&&c.prof.s===s))ws.prof.s=s;
+  if('r'in m)ws.prof.r=!!m.r;if('tm'in m)ws.prof.tm=m.tm?1:0;if(text(m.n,12))ws.prof.n=text(m.n,12);
+  const s=num(m.s,[0,1,2,3,4,5,6,7],-1);if(s>=0&&!r.clients.some(c=>c!==ws&&c.prof.s===s))ws.prof.s=s;
   r.lobby()}
  else if(['set','start','kick'].includes(m.t)){
   if(ws!==r.owner||r.on)return;

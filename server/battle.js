@@ -18,13 +18,13 @@ function battleFire(ps,k,w,v,head,env){
  if(!g||!k||!k.alive)return false;
  k.next=Math.max(k.next||0,now-.3);if(k.next>now+.3)return false;k.next+=g.rate;k.w=w;
  const o=ps[v];const m={t:'shot',k:k.i,w,v:-1};
- if(o&&o!==k&&o.alive&&env.dist(k,o)<=g.range+1.5&&env.los(k,o)){
+ if(o&&o!==k&&o.alive&&!(k.team>=0&&o.team===k.team)&&env.dist(k,o)<=g.range+1.5&&env.los(k,o)){
   o.hp-=Math.round(g.dmg*(head&&w?1.6:1));m.v=o.i;
   if(o.hp<=0){o.hp=0;o.alive=false;o.back=3;o.deaths=(o.deaths||0)+1;k.score=(k.score||0)+1;m.dead=true}
   m.hp=o.hp;m.sc=k.score||0}
  env.emit(m);return true}
 function battleBot(p,dt,ps,env){
- const foes=ps.filter(o=>o!==p&&o.alive);if(!foes.length)return;
+ const foes=ps.filter(o=>o!==p&&o.alive&&!(p.team>=0&&o.team===p.team));if(!foes.length)return;
  const t=foes.reduce((a,b)=>env.dist(p,b)<env.dist(p,a)?b:a),d=env.dist(p,t),g=gunOf(p.w);
  const see=d<18&&env.los(p,t);
  p.shot=(p.shot||0)-dt;p.seen=see?(p.seen||0)+dt:0;p.rp=(p.rp||0)-dt;
@@ -41,5 +41,5 @@ function battleBot(p,dt,ps,env){
 // تعيد true عند انتهاء الجولة
 function battleTick(ps,dt,goal,left,env){
  for(const p of ps){if(!p.alive){p.back-=dt;if(p.back<=0)battleSpawn(p,ps,env)}else if(!p.h)battleBot(p,dt,ps,env)}
- return left<=0||ps.some(p=>(p.score||0)>=goal)}
+ return left<=0||ps.some(p=>(p.team>=0?ps.reduce((a,o)=>a+(o.team===p.team?o.score||0:0),0):p.score||0)>=goal)}
 module.exports={GUNS,battleSpawn,battleFire,battleTick};

@@ -186,6 +186,7 @@ function create(ws,m){
  if(text(m.room,20))r.cfg.name=text(m.room,20);
  r.add(ws,m)}
 function handle(ws,m){
+ if(m.t==='ping')return tx(ws,{t:'pong'});
  if(m.t==='so')return friends.social(ws,m);
  const r=ws.room;
  if(ws.acc&&(m.t==='create'||m.t==='join'))m.n=ws.acc.n;

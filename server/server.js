@@ -201,7 +201,7 @@ function handle(ws,m){
  else if(m.t==='back'){ws.away=false;r.lobby(ws)}
  else if(m.t==='me'){ // جاهزية اللاعب ولون بدلته، في اللوبي فقط
   if(r.on||r.counting)return;
-  if('r'in m)ws.prof.r=!!m.r;if('tm'in m)ws.prof.tm=m.tm?1:0;if(text(m.n,12))ws.prof.n=text(m.n,12);
+  if('r'in m)ws.prof.r=!!m.r;if('tm'in m)ws.prof.tm=m.tm?1:0;if('sx'in m)ws.prof.sx=m.sx?1:0;if(text(m.n,12))ws.prof.n=text(m.n,12);
   const s=num(m.s,[0,1,2,3,4,5,6,7],-1);if(s>=0&&!r.clients.some(c=>c!==ws&&c.prof.s===s))ws.prof.s=s;
   r.lobby()}
  else if(['set','start','kick'].includes(m.t)){

@@ -116,6 +116,7 @@ h2{font-size:22px;color:var(--amber)}
 #drw[hidden]{display:none}
 #lbn{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:700;background:#000a;z-index:99}
 .lb header{flex-wrap:wrap;gap:6px}.lb header #st{width:100%;font-size:11px;margin:0}.lb header #st:empty{display:none}.lb .modes{overflow:auto;touch-action:pan-y}
+.login{display:flex;flex-direction:column;gap:10px;width:min(320px,90%)}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 </head>
@@ -936,12 +937,14 @@ function connect(ready_){
   if(up)return onServer(m);
   if(m.t!=='hello'||m.app!=='zill')return;
   up=true;clearInterval(connT);status('✅ متصل بالسيرفر');$('msg').textContent='';
-  hostConn={raw:b=>sock.readyState===1&&sock.bufferedAmount<32000&&sock.send(b),send:m=>sock.readyState===1&&sock.send(JSON.stringify(m))};ready_()};
+  hostConn={raw:b=>sock.readyState===1&&sock.bufferedAmount<32000&&sock.send(b),send:m=>sock.readyState===1&&sock.send(JSON.stringify(m))};if(prof.tok&&!logging)hostConn.send({t:'auth',mode:'tok',id:prof.acc,tok:prof.tok});ready_()};
  sock.onclose=()=>{if(!up)return fail(BUILT?'❌ تعذر الاتصال. تأكد من الإنترنت ثم اضغط تحديث':'❌ لا يوجد سيرفر على هذا العنوان، أو لا يوجد إنترنت');
   on=meetOn=false;disconnect();screen('<p>انقطع الاتصال بالسيرفر</p><button onclick="location.reload()">القائمة</button>')};
 }
 function onServer(m){
- if(m.t==='you')myIdx=m.i;
+ if(m.t==='auth'){prof.tok=m.tok;prof.acc=m.id;prof.n=m.n;save();if(logging){logging=false;disconnect();menu();say('معرّفك: '+m.id,5)}}
+  else if(m.t==='autherr'){if(m.code==='tok'){delete prof.tok;save();disconnect();loginScreen(false,m.m)}else status(m.m)}
+  else if(m.t==='you')myIdx=m.i;
  else if(m.t==='state'){if(!on)return;done=m.d;tl=m.tl;m.p.forEach((a,i)=>{const p=ps[i];if(p&&p!==me){p.tx=a[0];p.tz=a[1];p.ry=a[2];p.y=a[3];p.w=a[4]||0;p.c=!!a[5]}})}
  else if(m.t==='rooms')showRooms(m.l);
  else if(m.t==='err'){if(joining){joining=false;menu()}say(m.m,4)}
@@ -995,7 +998,7 @@ function showLobby(L){
  const nums=a=>a.map(v=>[v,v]),ready=lobby.filter((p,i)=>i===L.owner||p.r).length;
  const empty=Math.max(0,c.max-lobby.length-bots);
  screen(`<div class="lb" style="--m:${M[3]}">
-<header><input id="nm" maxlength="12" value="${esc(me.n)}" size="8" aria-label="اسمك"><button id="code">كود الفريق <em>${L.code}</em> ⧉</button><input id="jc" inputmode="numeric" maxlength="4" size="4" placeholder="كود"><button id="jn">انضم</button><button id="rms">الغرف</button><button id="opt" aria-label="الإعدادات">⚙</button><p id="st">${hostConn?'':'⏳ جارٍ الاتصال…'}</p></header>
+<header><button id="lv">مغادرة الفريق</button><b>${esc(me.n)}</b><button id="code">كود الفريق <em>${L.code}</em> ⧉</button><button id="opt" aria-label="الإعدادات">⚙</button></header>
 <aside class="modes">${Object.entries(MODES).map(([k,v])=>`<button class="md${c.mode===k?' on':''}" style="--c:${v[3]}" data-k="mode" data-v="${k}" ${own?'':'disabled'}><i>${v[0]}</i><span><b>${v[1]}</b><small>${v[2]}</small></span></button>`).join('')}<button id="off">🎮 العب أوفلاين</button>${c.mode==='battle'?`<button data-k="team" data-v="${c.team?0:1}" ${own?'':'disabled'}>${c.team?'👥 فريقان':'👤 كل لاعب وحده'}</button>${c.team?`<button id="sw">فريقك ${me.tm?'🔴':'🔵'} — بدّل</button>`:''}`:''}<button id="tset">⚙ إعدادات الغرفة</button></aside>
 <main id="stage"><div class="dots">${COLORS.map((x,i)=>`<button class="dot${me.s===i?' sel':''}" data-c="${i}" style="background:${hex(i)}" ${lobby.some((p,j)=>p.s===i&&j!==L.me)?'disabled':''} aria-label="لون البدلة ${i+1}"></button>`).join('')}</div></main>
 <aside class="ps"><h3>اللاعبون ${lobby.length+bots}/${c.max}</h3><div class="list">
@@ -1018,9 +1021,7 @@ ${c.mode==='battle'?opts('frags','إصابات الفوز',nums([10,15,25])):c.m
  $('tchat').onclick=()=>{lbOpen.chat=!lbOpen.chat;$('tchat').parentNode.classList.toggle('open',lbOpen.chat);drawLog()};
  $('off').onclick=()=>{soloMode=c.mode;disconnect();mb.style.display='none';offline()};
  if($('sw'))$('sw').onclick=()=>send({t:'me',tm:me.tm?0:1});
- $('nm').onchange=()=>{prof.n=$('nm').value.trim().slice(0,12)||'لاعب';save();send({t:'me',n:prof.n})};
- $('jn').onclick=()=>{const k=$('jc').value.trim();if(k.length!==4)return say('اكتب الكود من 4 أرقام',3);disconnect();joining=true;join(k)};
- $('rms').onclick=online;
+ if($('lv'))$('lv').onclick=soloLobby;
  $('opt').onclick=()=>settings(()=>showLobby(lastL));
  if($('rdy'))$('rdy').onclick=()=>send({t:'me',r:!me.r});
  if($('ren'))$('ren').onclick=()=>send({t:'set',name:$('rname').value});
@@ -1028,14 +1029,43 @@ ${c.mode==='battle'?opts('frags','إصابات الفوز',nums([10,15,25])):c.m
 }
 const hex=i=>'#'+COLORS[i].toString(16).padStart(6,'0');
 const store=()=>{ready();save()};
-let soloBots=5,soloRole='crew',soloMode='classic',soloMap=0,soloView='tp',soloTeams=0,lastL=null,joining=false;
+let soloBots=5,soloRole='crew',soloMode='classic',soloMap=0,soloView='tp',soloTeams=0,lastL=null,joining=false,logging=false,skipped=false;
 function panel(title,body){screen(`<div class="panel"><div class="bar"><button id="back">رجوع ›</button><h2>${title}</h2></div>${body}</div>`);$('back').onclick=menu}
-function menu(){ // الدخول مباشرة إلى لوبي خاص بك، وصديقك ينضم بكود الفريق
- disconnect();mb.style.display='none';lbSeen=0;
- prof.n=prof.n||'لاعب';
+function loginScreen(isNew=true,note=''){
+ disconnect();mb.style.display='none';logging=true;
+ screen(`<div class="card login"><h2>${isNew?'حساب جديد':'تسجيل الدخول'}</h2>
+<input id="un" maxlength="12" placeholder="الاسم" autocomplete="username"><input id="pw" type="password" maxlength="64" placeholder="كلمة المرور (6 على الأقل)">
+<button id="ok" class="main">${isNew?'إنشاء الحساب':'دخول'}</button><p id="st">${esc(note)}</p>
+<button id="sw2">${isNew?'لدي حساب':'حساب جديد'}</button><button id="skip">العب أوفلاين دون حساب</button></div>`);
+ $('sw2').onclick=()=>loginScreen(!isNew);
+ $('skip').onclick=()=>{skipped=true;logging=false;disconnect();soloLobby()};
+ $('ok').onclick=()=>{const n=$('un').value.trim(),p=$('pw').value;
+  if(n.length<3||p.length<6)return status('الاسم 3 أحرف وكلمة المرور 6 على الأقل');
+  const go=()=>send({t:'auth',mode:isNew?'new':'in',n,p});hostConn?go():connect(go)};
+}
+function menu(){logging=false;prof.tok||skipped?soloLobby():loginScreen()}
+// لوبي فردي بلا اتصال: لا رمز ولا غرفة حتى تختار وضع الفريق
+function soloLobby(){
+ disconnect();mb.style.display='none';lbSeen=0;prof.n=prof.n||'لاعب';lbOpen={set:false,chat:false};
  lobby=[{n:prof.n,s:prof.s}];
- showLobby({code:'····',me:0,owner:0,cfg:{name:'فريقي',pub:false,max:6,bots:0,mode:soloMode,team:0,view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}});
- connect(()=>enter({t:'create',pub:false,room:'فريق '+prof.n}));
+ showLobby({code:'',me:0,owner:0,cfg:{name:'',pub:false,max:1,bots:0,mode:soloMode,team:0,view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}});
+ $('ov').querySelector('header').innerHTML=`<b>${esc(prof.n)}</b><small>${prof.tok?'ID '+prof.acc:'دون حساب'}</small><button id="team">👥 وضع الفريق</button><button id="acc">${prof.tok?'خروج من الحساب':'تسجيل'}</button><button id="opt" aria-label="الإعدادات">⚙</button>`;
+ ['tset','off'].forEach(i=>$(i).remove());$('ov').querySelector('footer').remove();
+ $('ov').querySelectorAll('[data-k="team"],#sw').forEach(e=>e.remove());
+ $('ov').querySelector('.ps h3').textContent='أنت';
+ $('ov').querySelectorAll('[data-k="mode"]').forEach(b=>b.onclick=()=>{soloMode=b.dataset.v;if(soloMode==='classic'&&soloBots<3)soloBots=3;soloLobby()});
+ $('ov').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{prof.s=+b.dataset.c;save();soloLobby()});
+ $('go').textContent='العب';$('go').onclick=offline;
+ $('team').onclick=teamScreen;
+ $('opt').onclick=()=>settings(soloLobby);
+ $('acc').onclick=()=>{delete prof.tok;delete prof.acc;save();loginScreen(false)};
+}
+function teamScreen(){
+ if(!prof.tok)return loginScreen(true,'أنشئ حسابًا لتلعب مع أصدقائك');
+ panel('وضع الفريق',`<div class="card login"><button id="mk" class="main">أنشئ فريقًا</button><input id="jc" inputmode="numeric" maxlength="4" placeholder="كود الفريق"><button id="jn">انضم</button><button id="rms">الغرف العامة</button><p id="st"></p></div>`);
+ $('mk').onclick=()=>{const go=()=>enter({t:'create',pub:false,room:'فريق '+prof.n});hostConn?go():connect(go)};
+ $('jn').onclick=()=>{const k=$('jc').value.trim();if(k.length!==4)return status('الكود من 4 أرقام');joining=false;join(k)};
+ $('rms').onclick=online;
 }
 function oldMenu(){
  disconnect();

@@ -2,6 +2,7 @@
 const http=require('http'),{WebSocketServer}=require('ws');
 const {setMap,L2,P,pushOut,rooms:ROOMS,mid,spots,dist,los,path}=require('./map');
 const {battleSpawn,battleFire,battleTick}=require('./battle');
+const{auth}=require('./accounts');
 const R=Math.random,pick=a=>a[R()*a.length|0];
 const BOTS=['سلمى','كريم','نورة','ياسين','أمين','ليلى','سامي'],rooms=new Map();
 const num=(v,list,d)=>list.includes(+v)?+v:d;
@@ -185,6 +186,8 @@ function create(ws,m){
  r.add(ws,m)}
 function handle(ws,m){
  const r=ws.room;
+ if(ws.acc&&(m.t==='create'||m.t==='join'))m.n=ws.acc.n;
+ if(ws.acc&&m.t==='me')delete m.n;
  if(!r){
   if(m.t==='list')tx(ws,{t:'rooms',l:[...rooms.values()].filter(x=>x.cfg.pub).slice(0,30).map(x=>({code:x.code,name:x.cfg.name,c:x.clients.length,max:x.cfg.max,mode:x.cfg.mode,on:x.on}))});
   else if(m.t==='create')create(ws,m);
@@ -206,10 +209,17 @@ function handle(ws,m){
 
 const server=http.createServer((q,s)=>{s.writeHead(200,{'content-type':'text/plain; charset=utf-8'});s.end('zill server ok\n')});
 const wss=new WebSocketServer({server,maxPayload:2048});
-wss.on('connection',ws=>{
+wss.on('connection',(ws,req)=>{
+ const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',').pop().trim();
+ let queue=null; // الرسائل التي تلي الدخول تنتظر نتيجته
  tx(ws,{t:'hello',app:'zill'});
  ws.alive=true;ws.on('pong',()=>ws.alive=true);ws.on('error',()=>{});
- ws.on('message',(d,bin)=>{try{if(bin)return ws.room?.voice(ws,d);const m=JSON.parse(d);if(m&&typeof m.t==='string')handle(ws,m)}catch(e){console.error(e)}});
+ ws.on('message',(d,bin)=>{try{if(bin)return ws.room?.voice(ws,d);const m=JSON.parse(d);if(!m||typeof m.t!=='string')return;
+  if(m.t!=='auth'&&!queue)return handle(ws,m);
+  const job=queue=(queue||Promise.resolve()).then(async()=>{
+   if(m.t!=='auth')return handle(ws,m);
+   const out=await auth(m,ip);if(out.t==='auth')ws.acc=out;tx(ws,out)
+  }).catch(e=>{console.error(e);tx(ws,{t:'autherr',m:'تعذر الوصول إلى قاعدة الحسابات'})}).then(()=>{if(queue===job)queue=null})}catch(e){console.error(e)}});
  ws.on('close',()=>ws.room?.remove(ws))});
 setInterval(()=>wss.clients.forEach(ws=>{if(!ws.alive)return ws.terminate();ws.alive=false;ws.ping()}),15000);
 server.listen(process.env.PORT||8080,()=>console.log('zill server ready'));

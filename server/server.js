@@ -45,6 +45,11 @@ class Room{
   if('frags'in m)c.frags=num(m.frags,[10,15,25],c.frags);
   if('tasks'in m)c.tasks=num(m.tasks,[8,14,20],c.tasks);
   this.lobby()}
+ countdown(ws){ // عدّ تنازلي يراه الجميع قبل البدء
+  if(this.counting)return;
+  if(this.total()<(this.cfg.mode==='classic'?4:2))return this.start(ws);
+  this.counting=true;this.all({t:'count'});
+  setTimeout(()=>{this.counting=false;if(this.owner===ws&&this.clients.includes(ws)){this.start(ws);this.clients.forEach(c=>c.prof.r=false)}},3000)}
  start(ws){
   const c=this.cfg,n=this.total(),min=c.mode==='classic'?4:2;
   if(this.on)return;
@@ -182,9 +187,14 @@ function handle(ws,m){
   return}
  if(m.t==='chat')r.chat(ws,m);
  else if(m.t==='back'){ws.away=false;r.lobby(ws)}
+ else if(m.t==='me'){ // جاهزية اللاعب ولون بدلته، في اللوبي فقط
+  if(r.on||r.counting)return;
+  if('r'in m)ws.prof.r=!!m.r;
+  const s=num(m.s,[0,1,2,3,4,5],-1);if(s>=0&&!r.clients.some(c=>c!==ws&&c.prof.s===s))ws.prof.s=s;
+  r.lobby()}
  else if(['set','start','kick'].includes(m.t)){
   if(ws!==r.owner||r.on)return;
-  if(m.t==='set')r.set(m);else if(m.t==='start')r.start(ws);
+  if(m.t==='set')r.set(m);else if(m.t==='start')r.countdown(ws);
   else{const c=r.clients[m.i];if(c&&c!==ws){tx(c,{t:'kicked'});r.remove(c)}}}
  else r.game(ws,m)}
 

@@ -143,7 +143,7 @@ class Room{
   this.sendState(dt)}
  sendState(dt){
   if((this.netT=(this.netT||0)-dt)>0)return;this.netT=.08;
-  this.all({t:'state',d:this.done,tl:this.tl,p:this.ps.map(p=>[+p.x.toFixed(2),+p.z.toFixed(2),+p.ry.toFixed(2),+p.y.toFixed(2),p.w||0])})}
+  this.all({t:'state',d:this.done,tl:this.tl,p:this.ps.map(p=>[+p.x.toFixed(2),+p.z.toFixed(2),+p.ry.toFixed(2),+p.y.toFixed(2),p.w||0,p.c?1:0])})}
  voice(ws,d){
   if(d.length<2||d.length>1500)return;
   const out=Buffer.concat([Buffer.from([this.clients.indexOf(ws)]),d]),dead=this.on&&this.mode!=='battle'&&ws.p&&!ws.p.alive;
@@ -156,7 +156,7 @@ class Room{
   this.clients.forEach(c=>{if(!dead||c.p&&!c.p.alive)tx(c,msg)})}
  game(ws,m){
   const p=ws.p;if(!this.on||!p)return;
-  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(82,Math.max(0,x));p.z=Math.min(182,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0));if(Number.isInteger(m.w)&&m.w>=0&&m.w<6)p.w=m.w}return}
+  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(82,Math.max(0,x));p.z=Math.min(182,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0));if(Number.isInteger(m.w)&&m.w>=0&&m.w<6)p.w=m.w;p.c=!!m.c}return}
   if(this.mode==='battle'){if(m.t==='fire'){setMap(this.cfg.map);battleFire(this.ps,p,+m.w,+m.v,!!m.h,this.env())}return}
   if(this.meet){if(m.t==='vote'&&p.alive&&!(p.i in this.votes)){const v=+m.v;if(v!==-1&&!this.ps[v]?.alive)return;this.votes[p.i]=v;this.allVoted()}return}
   const o=this.ps[m.t==='kill'?m.v:m.b];

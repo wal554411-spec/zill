@@ -10,7 +10,7 @@ const gunOf=i=>GUNS[i]||GUNS[0];
 function battleSpawn(p,ps,env){
  let best=null,bv=-1;
  for(const r of env.rooms){const q=env.mid(r);env.pushOut(q);const v=Math.min(60,...ps.filter(o=>o!==p&&o.alive).map(o=>env.dist(q,o)))+Math.random()*8;if(v>bv){bv=v;best=q}}
- Object.assign(p,{x:best.x,z:best.z,hp:100,alive:true,wait:0,path:[],back:0});
+ Object.assign(p,{c:false,x:best.x,z:best.z,hp:100,alive:true,wait:0,path:[],back:0});
  env.emit({t:'spawn',i:p.i,x:+best.x.toFixed(2),z:+best.z.toFixed(2)})}
 // طلقة من k بالسلاح w على v (أو -1 إن لم تصب). تعيد false إن رُفضت
 function battleFire(ps,k,w,v,head,env){
@@ -31,7 +31,7 @@ function battleBot(p,dt,ps,env){
  if(see){p.ry=Math.atan2(t.x-p.x,t.z-p.z);
   // مهلة قبل أول طلقة ودقة محدودة حتى يبقى اللعب عادلاً
   if(p.seen>.6&&p.shot<=0){p.shot=Math.max(.35,g.rate*3);
-   const hit=Math.random()<Math.max(.1,.5-d/40);battleFire(ps,p,p.w,hit?t.i:-1,false,env)}}
+   const hit=Math.random()<Math.max(.1,.5-d/40)*(t.c?.7:1);battleFire(ps,p,p.w,hit?t.i:-1,false,env)}}
  if(see&&d<7){p.path=[];return}
  if(p.rp<=0||!p.path.length){p.rp=1+Math.random();p.path=env.path(p,t)}
  let step=5.4*dt;

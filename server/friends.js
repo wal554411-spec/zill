@@ -49,6 +49,7 @@ function social(ws,m){
  const now=Date.now();if(now-(ws.soT||0)>10000){ws.soT=now;ws.soN=0}if(++ws.soN>30)return;
  chain=chain.then(()=>run(ws,m)).catch(e=>{console.error(e);tx(ws,{t:'so',note:'تعذر الوصول إلى قاعدة البيانات'})});
  return chain}
-function join(ws){ws.social=true;online.set(ws.acc.id,ws)}
-function leave(ws){if(ws.social&&online.get(ws.acc.id)===ws)online.delete(ws.acc.id)}
+async function presence(id,on){try{for(const f of (await load(id)).f)tx(online.get(f),{t:'so',presence:{id,on}})}catch(e){console.error(e)}}
+function join(ws){ws.social=true;online.set(ws.acc.id,ws);presence(ws.acc.id,true)}
+function leave(ws){if(ws.social&&online.get(ws.acc.id)===ws){online.delete(ws.acc.id);presence(ws.acc.id,false)}}
 module.exports={social,join,leave};

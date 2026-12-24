@@ -6,16 +6,16 @@ const load=async id=>({av:0,f:[],in:[],b:[],...JSON.parse(await db(['GET','zill:
 const save=(id,s)=>db(['SET','zill:s:'+id,JSON.stringify(s)]);
 async function card(id){
  const k=await db(['GET','zill:id:'+id]),u=k&&JSON.parse(await db(['GET',k])||'null');
- return u&&{id,n:u.n,av:(await load(id)).av,on:online.has(id)}}
+ if(!u)return null;const s=await load(id);return{id,n:u.n,av:s.av,fr:s.fr|0,on:online.has(id)}}
 async function state(ws){
  const me=ws.acc.id,s=await load(me),list=async a=>(await Promise.all(a.map(card))).filter(Boolean);
- tx(ws,{t:'so',av:s.av,friends:await list(s.f),reqs:await list(s.in),blocked:await list(s.b)})}
+ tx(ws,{t:'so',av:s.av,fr:s.fr|0,friends:await list(s.f),reqs:await list(s.in),blocked:await list(s.b)})}
 const drop=(a,x)=>a.filter(i=>i!==x);
 async function run(ws,m){
  const me=ws.acc.id,id=String(m.id??'');
  if(m.op==='me')return state(ws);
  const s=await load(me);
- if(m.op==='av'){s.av=Math.min(7,Math.max(0,m.av|0));await save(me,s);return state(ws)}
+ if(m.op==='av'){if('av'in m)s.av=Math.min(4,Math.max(0,m.av|0));if('fr'in m)s.fr=Math.min(4,Math.max(0,m.fr|0));await save(me,s);return state(ws)}
  if(!/^\d{7}$/.test(id)||id===me)return tx(ws,{t:'so',note:'معرّف غير صالح'});
  const c=await card(id);if(!c)return tx(ws,{t:'so',note:'لا يوجد لاعب بهذا المعرّف'});
  if(m.op==='find')return tx(ws,{t:'so',found:{id,n:c.n,av:c.av}});

@@ -117,6 +117,14 @@ h2{font-size:22px;color:var(--amber)}
 #lbn{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:700;background:#000a;z-index:99}
 .lb header{flex-wrap:wrap;gap:6px}.lb header #st{width:100%;font-size:11px;margin:0}.lb header #st:empty{display:none}.lb .modes{overflow:auto;touch-action:pan-y}
 .login{display:flex;flex-direction:column;gap:10px;width:min(320px,90%)}
+
+.av2{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;font-style:normal;font-size:22px;flex:none}
+.av2.big2{width:86px;height:86px;font-size:48px;align-self:center}
+.pick{padding:3px;border-radius:50%}.pick.sel{outline:3px solid #fff}
+.friends{display:flex;flex-direction:column;gap:8px;width:100%}
+.fr{display:flex;align-items:center;gap:8px;background:#0d1b2e;padding:6px;border-radius:8px;text-align:start;flex-wrap:wrap}
+.fr span{flex:1}.fr small{display:block;opacity:.7}.fr div{display:flex;gap:4px;flex-wrap:wrap}.fr .ok{color:#4ade80;font-style:normal}.fr .no{color:#777;font-style:normal}
+#inv{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:98;background:#0d1b2e;border:2px solid #4ade80;border-radius:10px;padding:10px 16px;display:flex;flex-direction:column;gap:8px;text-align:center}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 </head>
@@ -844,7 +852,7 @@ function bindChat(){drawLog();const say_=t=>t.trim()&&send({t:'chat',m:t});
 
 function countdown(n){clearInterval(countdown.t);const end=Date.now()+n*1000,f=()=>{const e=$('vt');if(!e)return clearInterval(countdown.t);e.textContent='⏱ '+Math.max(0,Math.ceil((end-Date.now())/1000))};countdown.t=setInterval(f,500);f()}
 function onEvent(m){
- if(m.t==='lobby'){joining=false;lobby=m.l;myIdx=m.me;showLobby(m)}
+ if(m.t==='lobby'){joining=false;lobby=m.l;if(pendingInvite){soSend('invite',{id:pendingInvite,code:m.code});pendingInvite=''}myIdx=m.me;showLobby(m)}
  else if(m.t==='start')begin(m)
   else if(m.t==='count')lbCount()
  else if(m.t==='chat'&&!on){addChat(m)}
@@ -942,7 +950,7 @@ function connect(ready_){
   on=meetOn=false;disconnect();screen('<p>انقطع الاتصال بالسيرفر</p><button onclick="location.reload()">القائمة</button>')};
 }
 function onServer(m){
- if(m.t==='auth'){prof.tok=m.tok;prof.acc=m.id;prof.n=m.n;save();if(logging){logging=false;disconnect();menu();say('معرّفك: '+m.id,5)}}
+ if(m.t==='auth'){if(prof.acc!==m.id)soStop();prof.tok=m.tok;prof.acc=m.id;prof.n=m.n;save();if(logging){logging=false;disconnect();menu();say('معرّفك: '+m.id,5)}}
   else if(m.t==='autherr'){if(m.code==='tok'){delete prof.tok;save();disconnect();loginScreen(false,m.m)}else status(m.m)}
   else if(m.t==='you')myIdx=m.i;
  else if(m.t==='state'){if(!on)return;done=m.d;tl=m.tl;m.p.forEach((a,i)=>{const p=ps[i];if(p&&p!==me){p.tx=a[0];p.tz=a[1];p.ry=a[2];p.y=a[3];p.w=a[4]||0;p.c=!!a[5]}})}
@@ -1016,7 +1024,8 @@ ${c.mode==='battle'?opts('frags','إصابات الفوز',nums([10,15,25])):c.m
  all('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=b.dataset.v;send({t:'set',[k]:k==='mode'||k==='view'?v:k==='pub'?v==='true':+v})});
  all('[data-kick]').forEach(b=>b.onclick=()=>send({t:'kick',i:+b.dataset.kick}));
  all('[data-c]').forEach(b=>b.onclick=()=>{prof.s=+b.dataset.c;save();send({t:'me',s:prof.s})});
- all('.inv,#code').forEach(b=>b.onclick=copy);
+ all('#code').forEach(b=>b.onclick=copy);
+ all('.inv').forEach(b=>b.onclick=friendsScreen);
  $('tset').onclick=$('xset').onclick=()=>{lbOpen.set=!lbOpen.set;$('drw').hidden=!lbOpen.set};
  $('tchat').onclick=()=>{lbOpen.chat=!lbOpen.chat;$('tchat').parentNode.classList.toggle('open',lbOpen.chat);drawLog()};
  $('off').onclick=()=>{soloMode=c.mode;disconnect();mb.style.display='none';offline()};
@@ -1031,6 +1040,68 @@ const hex=i=>'#'+COLORS[i].toString(16).padStart(6,'0');
 const store=()=>{ready();save()};
 let soloBots=5,soloRole='crew',soloMode='classic',soloMap=0,soloView='tp',soloTeams=0,lastL=null,joining=false,logging=false,skipped=false;
 function panel(title,body){screen(`<div class="panel"><div class="bar"><button id="back">رجوع ›</button><h2>${title}</h2></div>${body}</div>`);$('back').onclick=menu}
+// ===== الملف الشخصي والأصدقاء: اتصال مستقل يبقى مفتوحًا لتصل الدعوات =====
+const AVS=[['🧑‍🚀','#3b82f6'],['👹','#e5484d'],['🐺','#64748b'],['🦊','#f97316'],['❄️','#22d3ee'],['💀','#7c3aed'],['🎯','#35b86b'],['🛰️','#f2b72c']];
+let so=null,soRetry=0,SO={av:0,friends:[],reqs:[],blocked:[],found:null},pendingInvite='';
+const avatar=(i,big)=>`<i class="av2${big?' big2':''}" style="background:${AVS[i]?.[1]||AVS[0][1]}">${AVS[i]?.[0]||AVS[0][0]}</i>`;
+const soSend=(op,x)=>{if(so&&so.readyState===1)so.send(JSON.stringify({t:'so',op,...x}));else say('⏳ لم يتصل السيرفر بعد',3)};
+function soStart(){
+ const u=prof.tok&&srvURL();if(!u||so)return;
+ const w=so=new WebSocket(u);
+ w.onmessage=e=>{if(so!==w||typeof e.data!=='string')return;let m;try{m=JSON.parse(e.data)}catch(x){return}
+  if(m.t==='hello')w.send(JSON.stringify({t:'auth',mode:'tok',id:prof.acc,tok:prof.tok,social:1}));
+  else if(m.t==='auth')w.send(JSON.stringify({t:'so',op:'me'}));
+  else if(m.t==='so'){
+   if(m.note)say(m.note,4);
+   if(m.invite)return invited(m.invite);
+   if(m.found)SO.found=m.found;
+   if(m.friends)Object.assign(SO,{av:m.av,friends:m.friends,reqs:m.reqs,blocked:m.blocked});
+   if($('frs'))friendsScreen();if($('prf'))profileScreen();badge()}};
+ w.onclose=()=>{if(so!==w)return;so=null;clearTimeout(soRetry);soRetry=setTimeout(soStart,5000)}}
+function soStop(){clearTimeout(soRetry);const w=so;so=null;w?.close();SO={av:0,friends:[],reqs:[],blocked:[],found:null}}
+function badge(){const b=$('frb');if(b)b.textContent='👥 الأصدقاء'+(SO.reqs.length?` (${SO.reqs.length})`:'')}
+function copyText(t){
+ const old=()=>{const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()};
+ navigator.clipboard?navigator.clipboard.writeText(t).catch(old):old();say('نُسخ: '+t,3)}
+function invited(v){
+ if(on)return say(v.n+' يدعوك إلى فريقه',4);
+ $('inv')?.remove();const d=document.createElement('div');d.id='inv';
+ d.innerHTML=`<b>${esc(v.n)} يدعوك إلى فريقه</b><div class="row"><button class="main">انضم</button><button>تجاهل</button></div>`;
+ document.body.append(d);const[y,no]=d.querySelectorAll('button'),t=setTimeout(()=>d.remove(),20000);
+ no.onclick=()=>{clearTimeout(t);d.remove()};
+ y.onclick=()=>{clearTimeout(t);d.remove();if(on)return;disconnect();join(v.code)}}
+function invite(id){
+ if(lastL?.code&&lobby.length&&hostConn)return soSend('invite',{id,code:lastL.code});
+ // لا فريق بعد: ننشئه ثم ندعو
+ pendingInvite=id;const go=()=>enter({t:'create',pub:false,room:'فريق '+prof.n});hostConn?go():connect(go)}
+function profileScreen(){
+ if(!prof.tok)return loginScreen(true,'أنشئ حسابًا ليكون لك ملف شخصي');
+ soStart();
+ panel('ملفي الشخصي',`<div class="card login" id="prf">${avatar(SO.av,true)}<h3>${esc(prof.n)}</h3>
+<button id="cid">ID ${prof.acc} ⧉</button><p>اختر شعارك</p><div class="row">${AVS.map((a,i)=>`<button class="pick${SO.av===i?' sel':''}" data-av="${i}">${avatar(i)}</button>`).join('')}</div></div>`);
+ $('cid').onclick=()=>copyText(prof.acc);
+ $('ov').querySelectorAll('[data-av]').forEach(b=>b.onclick=()=>soSend('av',{av:+b.dataset.av}))}
+function friendsScreen(){
+ if(!prof.tok)return loginScreen(true,'أنشئ حسابًا لتضيف الأصدقاء');
+ soStart();
+ const typed=$('fid')?.value||'',top=$('ov').scrollTop;
+ const btn=(op,id,t)=>`<button data-op="${op}" data-id="${id}">${t}</button>`;
+ const row=(p,acts,dot)=>`<div class="fr">${avatar(p.av)}<span>${dot?`<em class="${p.on?'ok':'no'}">●</em> `:''}${esc(p.n)}<small>${p.id}</small></span><div>${acts}</div></div>`;
+ const f=SO.found;
+ panel('الأصدقاء',`<div class="card friends" id="frs">
+<div class="row"><input id="fid" inputmode="numeric" maxlength="7" placeholder="معرّف اللاعب (7 أرقام)" value="${esc(typed)}"><button id="find">بحث</button><button id="cid">نسخ معرّفي</button></div>
+${f?row(f,btn('add',f.id,'＋ إضافة')+btn('block',f.id,'حظر')):''}
+${SO.reqs.length?'<h3>طلبات الصداقة</h3>'+SO.reqs.map(p=>row(p,btn('accept',p.id,'قبول')+btn('reject',p.id,'رفض')+btn('block',p.id,'حظر'))).join(''):''}
+<h3>أصدقائي (${SO.friends.length})</h3>${SO.friends.map(p=>row(p,btn('invite',p.id,'دعوة')+btn('copy',p.id,'نسخ ID')+btn('remove',p.id,'حذف')+btn('block',p.id,'حظر'),true)).join('')||'<p>لا أصدقاء بعد</p>'}
+${SO.blocked.length?'<h3>المحظورون</h3>'+SO.blocked.map(p=>row(p,btn('unblock',p.id,'إلغاء الحظر'))).join(''):''}</div>`);
+ $('ov').scrollTop=top;
+ if(hostConn&&lastL?.code&&lobby.length)$('back').onclick=()=>showLobby(lastL);
+ $('find').onclick=()=>{SO.found=null;soSend('find',{id:$('fid').value.trim()})};
+ $('cid').onclick=()=>copyText(prof.acc);
+ $('ov').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{const{op,id}=b.dataset;
+  if(op==='copy')return copyText(id);if(op==='invite')return invite(id);
+  if((op==='remove'||op==='block')&&!b.dataset.sure){b.dataset.sure=1;b.textContent='تأكيد؟';return}
+  if(SO.found?.id===id)SO.found=null;soSend(op,{id})})}
 function loginScreen(isNew=true,note=''){
  disconnect();mb.style.display='none';logging=true;
  screen(`<div class="card login"><h2>${isNew?'حساب جديد':'تسجيل الدخول'}</h2>
@@ -1049,7 +1120,7 @@ function soloLobby(){
  disconnect();mb.style.display='none';lbSeen=0;prof.n=prof.n||'لاعب';lbOpen={set:false,chat:false};
  lobby=[{n:prof.n,s:prof.s}];
  showLobby({code:'',me:0,owner:0,cfg:{name:'',pub:false,max:1,bots:0,mode:soloMode,team:0,view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}});
- $('ov').querySelector('header').innerHTML=`<b>${esc(prof.n)}</b><small>${prof.tok?'ID '+prof.acc:'دون حساب'}</small><button id="team">👥 وضع الفريق</button><button id="acc">${prof.tok?'خروج من الحساب':'تسجيل'}</button><button id="opt" aria-label="الإعدادات">⚙</button>`;
+ $('ov').querySelector('header').innerHTML=`<b>${esc(prof.n)}</b><small>${prof.tok?'ID '+prof.acc:'دون حساب'}</small><button id="team">⚑ وضع الفريق</button><button id="me">👤 ملفي</button><button id="frb">👥 الأصدقاء</button><button id="acc">${prof.tok?'خروج من الحساب':'تسجيل'}</button><button id="opt" aria-label="الإعدادات">⚙</button>`;
  ['tset','off'].forEach(i=>$(i).remove());$('ov').querySelector('footer').remove();
  $('ov').querySelectorAll('[data-k="team"],#sw').forEach(e=>e.remove());
  $('ov').querySelector('.ps h3').textContent='أنت';
@@ -1057,8 +1128,9 @@ function soloLobby(){
  $('ov').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{prof.s=+b.dataset.c;save();soloLobby()});
  $('go').textContent='العب';$('go').onclick=offline;
  $('team').onclick=teamScreen;
+ $('me').onclick=profileScreen;$('frb').onclick=friendsScreen;soStart();badge();
  $('opt').onclick=()=>settings(soloLobby);
- $('acc').onclick=()=>{delete prof.tok;delete prof.acc;save();loginScreen(false)};
+ $('acc').onclick=()=>{soStop();delete prof.tok;delete prof.acc;save();loginScreen(false)};
 }
 function teamScreen(){
  if(!prof.tok)return loginScreen(true,'أنشئ حسابًا لتلعب مع أصدقائك');

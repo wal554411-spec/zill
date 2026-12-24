@@ -39,4 +39,4 @@ async function auth(m,ip){
  if(!u||u.h!==await hash(p,u.salt))return fail('الاسم أو كلمة المرور غير صحيحة');
  u.tok=sha(tok);await db(['SET',key,JSON.stringify(u)]);
  return{t:'auth',n:u.n,id:u.id,tok}}
-module.exports={auth};
+module.exports={auth,db};

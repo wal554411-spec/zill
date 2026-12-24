@@ -1,0 +1,54 @@
+// الأصدقاء: طلبات وحذف وحظر ودعوة. لكل لاعب سجل {av,f,in,b}
+const{db}=require('./accounts');
+const online=new Map(); // id -> اتصال الأصدقاء
+const tx=(ws,m)=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(m))};
+const load=async id=>({av:0,f:[],in:[],b:[],...JSON.parse(await db(['GET','zill:s:'+id])||'{}')});
+const save=(id,s)=>db(['SET','zill:s:'+id,JSON.stringify(s)]);
+async function card(id){
+ const k=await db(['GET','zill:id:'+id]),u=k&&JSON.parse(await db(['GET',k])||'null');
+ return u&&{id,n:u.n,av:(await load(id)).av,on:online.has(id)}}
+async function state(ws){
+ const me=ws.acc.id,s=await load(me),list=async a=>(await Promise.all(a.map(card))).filter(Boolean);
+ tx(ws,{t:'so',av:s.av,friends:await list(s.f),reqs:await list(s.in),blocked:await list(s.b)})}
+const drop=(a,x)=>a.filter(i=>i!==x);
+async function run(ws,m){
+ const me=ws.acc.id,id=String(m.id??'');
+ if(m.op==='me')return state(ws);
+ const s=await load(me);
+ if(m.op==='av'){s.av=Math.min(7,Math.max(0,m.av|0));await save(me,s);return state(ws)}
+ if(!/^\d{7}$/.test(id)||id===me)return tx(ws,{t:'so',note:'معرّف غير صالح'});
+ const c=await card(id);if(!c)return tx(ws,{t:'so',note:'لا يوجد لاعب بهذا المعرّف'});
+ if(m.op==='find')return tx(ws,{t:'so',found:{id,n:c.n,av:c.av}});
+ const o=await load(id);
+ const link=()=>{s.in=drop(s.in,id);o.in=drop(o.in,me);if(!s.f.includes(id))s.f.push(id);if(!o.f.includes(me))o.f.push(me)};
+ const unlink=()=>{s.f=drop(s.f,id);o.f=drop(o.f,me);s.in=drop(s.in,id);o.in=drop(o.in,me)};
+ let note='';
+ if(m.op==='add'){
+  if(s.b.includes(id))note='أزل الحظر أولًا';
+  else if(s.f.includes(id))note='أنتما صديقان بالفعل';
+  else if(s.f.length>=50)note='قائمتك ممتلئة';
+  else if(s.in.includes(id)){link();note='صرتما صديقين'}
+  else{note='أُرسل الطلب';if(!o.b.includes(me)&&!o.in.includes(me)&&o.in.length<30){o.in.push(me);tx(online.get(id),{t:'so',note:`طلب صداقة من ${ws.acc.n}`})}}}
+ else if(m.op==='accept'){if(s.in.includes(id)&&s.f.length<50&&o.f.length<50)link()}
+ else if(m.op==='reject')s.in=drop(s.in,id);
+ else if(m.op==='remove')unlink();
+ else if(m.op==='block'){unlink();if(!s.b.includes(id)&&s.b.length<100)s.b.push(id)}
+ else if(m.op==='unblock')s.b=drop(s.b,id);
+ else if(m.op==='invite'){
+  const code=String(m.code),to=online.get(id);
+  if(!s.f.includes(id)||!/^\d{4}$/.test(code))return;
+  if(!to)return tx(ws,{t:'so',note:c.n+' غير متصل الآن'});
+  tx(to,{t:'so',invite:{n:ws.acc.n,code}});return tx(ws,{t:'so',note:'أُرسلت الدعوة'})}
+ else return;
+ await save(me,s);await save(id,o);
+ if(note)tx(ws,{t:'so',note});
+ await state(ws);if(online.has(id))await state(online.get(id))}
+let chain=Promise.resolve(); // عملية واحدة في كل مرة حتى لا تتداخل الكتابة
+function social(ws,m){
+ if(!ws.acc||!ws.social)return;
+ const now=Date.now();if(now-(ws.soT||0)>10000){ws.soT=now;ws.soN=0}if(++ws.soN>30)return;
+ chain=chain.then(()=>run(ws,m)).catch(e=>{console.error(e);tx(ws,{t:'so',note:'تعذر الوصول إلى قاعدة البيانات'})});
+ return chain}
+function join(ws){ws.social=true;online.set(ws.acc.id,ws)}
+function leave(ws){if(ws.social&&online.get(ws.acc.id)===ws)online.delete(ws.acc.id)}
+module.exports={social,join,leave};

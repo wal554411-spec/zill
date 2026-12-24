@@ -34,7 +34,7 @@ function battleBot(p,dt,ps,env){
    const hit=Math.random()<Math.max(.1,.5-d/40);battleFire(ps,p,p.w,hit?t.i:-1,false,env)}}
  if(see&&d<7){p.path=[];return}
  if(p.rp<=0||!p.path.length){p.rp=1+Math.random();p.path=env.path(p,t)}
- let step=4.2*dt;
+ let step=5.4*dt;
  while(p.path.length&&step>0){const q=p.path[0],l=q.tp?0:env.dist(p,q);
   if(l<=step){p.x=q.x;p.z=q.z;step-=l;p.path.shift()}
   else{if(!see)p.ry=Math.atan2(q.x-p.x,q.z-p.z);p.x+=(q.x-p.x)/l*step;p.z+=(q.z-p.z)/l*step;step=0}}}

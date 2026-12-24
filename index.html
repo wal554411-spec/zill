@@ -575,7 +575,7 @@ L0.onpointerdown=e=>{
  L0.setPointerCapture(e.pointerId)};
 L0.onpointermove=e=>{
  if(e.pointerId===joy.id)return moveJoy(e);
- if(!lk||e.pointerId!==lk.id)return;const k=prof.sens||1;
+ if(!lk||e.pointerId!==lk.id)return;const k=(prof.sens||1)*aimSens();
  yaw-=(e.clientX-lk.x)*.0095*k;pitch=Math.max(-.9,Math.min(.9,pitch-(e.clientY-lk.y)*.0065*k));lk.x=e.clientX;lk.y=e.clientY};
 L0.onpointerup=L0.onpointercancel=L0.onlostpointercapture=e=>{if(e.pointerId===joy.id)stopJoy();if(lk&&e.pointerId===lk.id)lk=null};
 addEventListener('contextmenu',e=>e.preventDefault());
@@ -696,7 +696,7 @@ function loop(now){
   lx=me.alive?me.x-Math.sin(ry)*.3:cam.position.x,lz=me.alive?me.z-Math.cos(ry)*.3:cam.position.z,ly=(me.alive?1.35+jy:cam.position.y)+hgt(lx,lz);
   for(const l of [torch,...wings]){const s=l.userData.x||0;l.position.set(lx,ly,lz);l.target.position.set(lx+fx+Math.cos(ry)*s,ly+fy,lz+fz-Math.sin(ry)*s)}}
  // عدسة أضيق للمنظور الثالث، وتتسع قليلاً مع الركض
- {const want=battle()&&aiming?(gunI===4?24:52):(cam.aspect<1?84:firstP()?70:62)+(Math.hypot(joy.x,joy.y)>.5?5:0),f=cam.fov+(want-cam.fov)*(1-Math.exp(-dt*5));
+ {const want=battle()&&aiming?(gunI===4?20:gunI===1?50:42):(cam.aspect<1?84:firstP()?70:62)+(Math.hypot(joy.x,joy.y)>.5?5:0),f=cam.fov+(want-cam.fov)*(1-Math.exp(-dt*5));
   if(Math.abs(f-cam.fov)>.01){cam.fov=f;cam.updateProjectionMatrix()}}
  for(const o of decor)o.visible=Math.abs(o.position.x-me.x)<30&&Math.abs(o.position.z-me.z)<30;
  clawsTick(dt);if(battle())battleFrame(dt);doorTick(dt);tags();minimap();
@@ -1076,7 +1076,7 @@ function battleBot(p,dt,ps,env){
    const hit=Math.random()<Math.max(.1,.5-d/40);battleFire(ps,p,p.w,hit?t.i:-1,false,env)}}
  if(see&&d<7){p.path=[];return}
  if(p.rp<=0||!p.path.length){p.rp=1+Math.random();p.path=env.path(p,t)}
- let step=4.2*dt;
+ let step=5.4*dt;
  while(p.path.length&&step>0){const q=p.path[0],l=q.tp?0:env.dist(p,q);
   if(l<=step){p.x=q.x;p.z=q.z;step-=l;p.path.shift()}
   else{if(!see)p.ry=Math.atan2(q.x-p.x,q.z-p.z);p.x+=(q.x-p.x)/l*step;p.z+=(q.z-p.z)/l*step;step=0}}}
@@ -1153,7 +1153,7 @@ function equip(id){
  for(const k in v.guns)v.guns[k].visible=false;
  if(id==='fists'){v.action=v.mixer.clipAction(v.clip('guard_idle'));v.action.play()}
  else{if(!v.guns[id]){v.guns[id]=buildGun(id);v.space.add(v.guns[id])}v.guns[id].visible=true}}
-function punch(){const v=view;v.side=v.side==='R'?'L':'R';const a=v.mixer.clipAction(v.clip('jab'+v.side));
+function punch(){const v=view;v.side=v.side==='R'?'L':'R';const a=v.mixer.clipAction(v.clip('jab.'+v.side));
  v.mixer.stopAllAction();a.reset();a.setLoop(THREE.LoopOnce);a.clampWhenFinished=true;a.timeScale=Math.max(1,a.getClip().duration/.42);a.play();v.swing=.42}
 // rel: نسبة تقدم إعادة التعبئة من 0 إلى 1 (أو -1)
 function viewTick(dt,move,rel,aim){
@@ -1161,14 +1161,23 @@ function viewTick(dt,move,rel,aim){
  v.flashT=(v.flashT||0)-dt;v.flash.visible=v.flashT>0;
  const by=Math.sin(v.bob*2)*.007*move*(1-v.aim),bx=Math.cos(v.bob)*.008*move*(1-v.aim);
  if(v.id==='fists'){if(v.swing>0){v.swing-=dt;if(v.swing<=0){v.mixer.stopAllAction();v.action.reset().play()}}
-  v.mixer.update(dt);v.space.position.set(bx,-EYE+by-v.draw*.5,0);return}
+  v.mixer.update(dt);v.space.position.set(bx,-EYE+by-v.draw*.5,0);
+  // عند الركض تتأرجح القبضتان بالتناوب
+  if(runK>.02&&v.swing<=0){v.space.updateMatrixWorld(true);
+   for(const s of['R','L']){const side=s==='R'?-1:1,w=Math.sin(runPh+(s==='R'?0:Math.PI)),h=v.bones['hand'+s],t=h.getWorldPosition(new THREE.Vector3());
+    t.lerp(v.space.localToWorld(new THREE.Vector3(side*.2,EYE-.24+Math.max(0,w)*.1,.27+w*.15)),runK);
+    const q=h.getWorldQuaternion(new THREE.Quaternion());
+    solveIK(v.bones['upper_arm'+s],v.bones['forearm'+s],v.hands[s].end,t,v.space.localToWorld(new THREE.Vector3(side*.7,EYE-.75,.05)));
+    h.parent.getWorldQuaternion(_p);h.quaternion.copy(_p.invert().multiply(q))}}
+  return}
  const r=RIG[v.id],gun=v.guns[v.id],G=V(r.grip);
  v.space.position.set(0,-EYE,0);v.reset();
  // موضع السلاح: من الخاصرة أو أمام العين عند التسديد
  const pos=V(r.hold).sub(G).add(V([0,.022,0])),ads=new THREE.Vector3(0,EYE-r.sight-.004,r.hold[2]-r.grip[2]-.04);pos.lerp(ads,v.aim);
  pos.x+=bx;pos.y+=by-v.draw*v.draw*4;pos.z-=v.kick*.05;
  const dip=rel>=0?Math.sin(rel*Math.PI):0;pos.y-=dip*.05;
- gun.position.copy(pos);gun.rotation.set(-v.kick*.09-dip*.25,0,dip*.3);gun.updateMatrix();
+ const sw=Math.sin(runPh)*runK;pos.x+=.06*runK+sw*.035;pos.y+=-.035*runK+Math.abs(Math.cos(runPh))*.03*runK;pos.z-=.03*runK;
+ gun.position.copy(pos);gun.rotation.set(-v.kick*.09-dip*.25+.22*runK,.6*runK+sw*.08,dip*.3);gun.updateMatrix();
  const parts=gun.userData.parts,mag=parts.magazine,slide=parts.slide||parts.bolt;
  let pull=0;if(mag){pull=rel>=0?(rel<.3?rel/.3:rel<.65?1:Math.max(0,(.95-rel)/.3)):0;mag.o.position.copy(mag.p);mag.o.position.y-=pull*.16}
  if(slide){slide.o.position.copy(slide.p);slide.o.position.z-=Math.min(1,v.kick)*.03}
@@ -1194,7 +1203,7 @@ const bEnv=()=>({rooms,mid,pushOut,dist,los,path,now:()=>performance.now()/1000,
 document.head.insertAdjacentHTML('beforeend',`<style>
 .bt{display:none;position:fixed;z-index:12;border-radius:50%;border:2px solid #9fd0ff99;background:#0b1626aa;color:#fff;font:700 14px sans-serif;width:62px;height:62px;touch-action:none}
 #fire{right:max(22px,env(safe-area-inset-right));bottom:104px;width:92px;height:92px;border-color:#ff5a4a;font-size:17px}
-#aim{right:132px;bottom:150px}#reload{right:132px;bottom:74px}#swap{right:30px;bottom:208px}
+#ads{right:132px;bottom:150px}#ads.sel{border-color:#ffb347;background:#5a3c10cc}#reload{right:132px;bottom:74px}#swap{right:30px;bottom:208px}
 #bhud{display:none;position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:11;pointer-events:none;color:#fff;font:700 15px sans-serif;text-align:center;text-shadow:0 1px 3px #000;direction:rtl}
 #hpb{width:190px;height:10px;border:1px solid #fff8;border-radius:5px;overflow:hidden;margin:4px auto}#hpb i{display:block;height:100%}
 #hurt{position:fixed;inset:0;pointer-events:none;z-index:9;box-shadow:inset 0 0 90px 30px #d0201880;opacity:0}
@@ -1202,8 +1211,9 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 #scopev{display:none;position:fixed;inset:0;z-index:8;pointer-events:none;background:radial-gradient(circle at center,#0000 0 32vmin,#000 32.6vmin)}
 #scopev::before,#scopev::after{content:'';position:absolute;left:50%;top:50%;background:#000c;transform:translate(-50%,-50%);width:64vmin;height:1px}#scopev::after{width:1px;height:64vmin}
 </style>`);
-document.body.insertAdjacentHTML('beforeend','<div id="scopev"></div><div id="hurt"></div><div id="hitm">✕</div><div id="bhud"><div id="gunn"></div><div id="hpb"><i></i></div></div><button class="bt" id="fire">نار</button><button class="bt" id="aim">تسديد</button><button class="bt" id="reload">تعبئة</button><button class="bt" id="swap">سلاح</button>');
-const curGun=()=>GUNS[gunI];
+document.body.insertAdjacentHTML('beforeend','<div id="scopev"></div><div id="hurt"></div><div id="hitm">✕</div><div id="bhud"><div id="gunn"></div><div id="hpb"><i></i></div></div><button class="bt" id="fire">نار</button><button class="bt" id="ads">زوم</button><button class="bt" id="reload">تعبئة</button><button class="bt" id="swap">سلاح</button>');
+const curGun=()=>GUNS[gunI],aimSens=()=>mode==='battle'&&aiming?(gunI===4?.3:.6):1;
+let runK=0,runPh=0;
 function setGun(i){gunI=(i+GUNS.length)%GUNS.length;me.w=gunI;reloadT=0;aiming=false;fireCd=.3;equip(curGun().id)}
 function reload(){const g=curGun();if(g.mag&&!reloadT&&ammo[gunI]<g.mag){reloadT=g.reload;aiming=false;play('click',.7)}}
 // أصوات الطلقات مولّدة، تخفت مع المسافة
@@ -1227,8 +1237,12 @@ function shoot(){
  bang(gunI,0);send({t:'fire',w:gunI,v:best,h:head});
  if(g.mag&&ammo[gunI]<=0)reload()}
 const hold=(id,down,up)=>{const b=$(id);b.onpointerdown=e=>{e.preventDefault();if(on&&!paused){b.setPointerCapture?.(e.pointerId);down()}};b.onpointerup=b.onpointercancel=()=>up&&up()};
-hold('fire',()=>{fireHeld=true;shoot()},()=>fireHeld=false);
-hold('aim',()=>{if(gunI)aiming=!aiming});
+let fl=null;
+{const b=$('fire');
+ b.onpointerdown=e=>{e.preventDefault();if(!on||paused)return;b.setPointerCapture?.(e.pointerId);fl={id:e.pointerId,x:e.clientX,y:e.clientY};fireHeld=true;shoot()};
+ b.onpointermove=e=>{if(!fl||e.pointerId!==fl.id)return;const k=(prof.sens||1)*aimSens();yaw-=(e.clientX-fl.x)*.0095*k;pitch=Math.max(-.9,Math.min(.9,pitch-(e.clientY-fl.y)*.0065*k));fl.x=e.clientX;fl.y=e.clientY};
+ b.onpointerup=b.onpointercancel=()=>{fl=null;fireHeld=false}}
+hold('ads',()=>{if(gunI)aiming=!aiming});
 hold('reload',reload);
 hold('swap',()=>setGun(gunI+1));
 addEventListener('keydown',e=>{if(!on||!battle()||paused||e.target.tagName==='INPUT')return;if(e.code==='KeyR')reload();const n=+e.key;if(n>=1&&n<=6&&me.alive)setGun(n-1)});
@@ -1236,7 +1250,8 @@ addEventListener('mousedown',e=>{if(!on||!battle()||paused||!document.pointerLoc
 addEventListener('mouseup',e=>{if(e.button===0)fireHeld=false});
 function refill(){ammo=GUNS.map(g=>g.mag);reloadT=0;fireHeld=aiming=false}
 function battleUI(show){
- for(const id of['fire','aim','reload','swap','bhud'])$(id).style.display=show?'block':'none';
+ for(const id of['fire','ads','reload','swap','bhud'])$(id).style.display=show&&!(id==='ads'&&!gunI)?'block':'none';
+ $('ads').classList.toggle('sel',aiming);
  if(!show){$('scopev').style.display='none';$('hurt').style.opacity=$('hitm').style.opacity=0;fireHeld=aiming=false}}
 function battleBegin(m){
  FRAGS=m.frags||15;tl=300;refill();if(!view)makeView();view.id=null;
@@ -1280,7 +1295,9 @@ function battleFrame(dt){
  const hp=Math.max(0,me.hp|0),bar=$('hpb').firstChild;bar.style.width=hp+'%';bar.style.background=hp>50?'#3ddc84':hp>25?'#ffb347':'#ff5a4a';
  const txt=`${g.n}${g.mag?` · ${reloadT?'…':ammo[gunI]} / ${g.mag}`:''} · ♥ ${hp}`;if($('gunn').textContent!==txt)$('gunn').textContent=txt;
  for(const p of ps){if(p!==me)holdGun(p);else if(p.gun){p.g.remove(p.gun);p.gun=null;p.gunId=null}}
- if(live)viewTick(dt,Math.min(1,Math.hypot(joy.x,joy.y)),reloadT?1-reloadT/g.reload:-1,aiming)}
+ const move=Math.min(1,Math.hypot(joy.x,joy.y)),sprint=live&&move>.85&&!aiming&&!reloadT&&!fireHeld&&fireCd<-.15&&!jy;
+ runK+=((sprint?1:0)-runK)*(1-Math.exp(-dt*10));if(live&&!jy)runPh+=dt*11*move;
+ if(live){cam.position.y+=Math.sin(runPh*2)*(.018*move+.035*runK)*(aiming?.2:1);viewTick(dt,move,reloadT?1-reloadT/g.reload:-1,aiming)}}
 function battleRender(){
  if(!on||meetOn||!me.alive||(aiming&&gunI===4))return;
  view.cam.aspect=cam.aspect;view.cam.fov=cam.aspect<1?78:62;view.cam.updateProjectionMatrix();

@@ -1,11 +1,14 @@
+//<battle>
 // ===== منطق القتال: نسخة واحدة تستعملها اللعبة والسيرفر (check.js يتأكد من تطابقهما) =====
 const GUNS=[
- {id:'fists',n:'قبضة',dmg:20,rate:.45,range:2.3,mag:0,reload:0,spread:0,auto:false},
+ {id:'knife',n:'سكين',dmg:35,rate:.45,range:2.3,mag:0,reload:0,spread:0,auto:false},
  {id:'pistol',n:'مسدس',dmg:22,rate:.26,range:40,mag:12,reload:1.3,spread:.012,auto:false},
  {id:'pdw',n:'رشاش قصير',dmg:13,rate:.085,range:35,mag:30,reload:1.7,spread:.04,auto:true},
  {id:'carbine',n:'كاربين',dmg:19,rate:.13,range:55,mag:30,reload:2,spread:.018,auto:true},
  {id:'dmr',n:'قنّاصة',dmg:55,rate:.75,range:70,mag:8,reload:2.4,spread:.002,auto:false},
- {id:'lmg',n:'رشاش ثقيل',dmg:17,rate:.11,range:55,mag:75,reload:3.8,spread:.045,auto:true}];
+ {id:'lmg',n:'AK-47',dmg:22,rate:.12,range:55,mag:30,reload:2.4,spread:.03,auto:true},
+ {id:'shotgun',n:'شوزن',dmg:70,rate:.9,range:14,mag:6,reload:2.8,spread:.05,auto:false},
+ {id:'ar',n:'بندقية هجومية',dmg:18,rate:.1,range:50,mag:30,reload:2.1,spread:.024,auto:true}];
 const gunOf=i=>GUNS[i]||GUNS[0];
 function battleSpawn(p,ps,env){
  let best=null,bv=-1;
@@ -42,4 +45,5 @@ function battleBot(p,dt,ps,env){
 function battleTick(ps,dt,goal,left,env){
  for(const p of ps){if(!p.alive){p.back-=dt;if(p.back<=0)battleSpawn(p,ps,env)}else if(!p.h&&!p.off)battleBot(p,dt,ps,env)}
  return left<=0||ps.some(p=>(p.team>=0?ps.reduce((a,o)=>a+(o.team===p.team?o.score||0:0),0):p.score||0)>=goal)}
-module.exports={GUNS,battleSpawn,battleFire,battleTick};
+//</battle>
+module.exports={battleSpawn,battleFire,battleTick};

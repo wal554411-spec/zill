@@ -22,7 +22,7 @@ class Room{
   (only?[only]:this.clients.filter(c=>!c.away)).forEach(c=>tx(c,{t:'lobby',code:this.code,l,cfg:this.cfg,me:this.clients.indexOf(c),owner:this.clients.indexOf(this.owner),on:this.on}))}
  color(want){const used=this.clients.map(c=>c.prof.s);return used.includes(want)?[0,1,2,3,4,5,6,7].find(i=>!used.includes(i)):want}
  add(ws,m){
-  ws.prof={n:text(m.n,12)||'لاعب',s:this.color(num(m.s,[0,1,2,3,4,5,6,7],0)),ch:wallet.owns(ws.acc?.id,m.ch)?num(m.ch,[...Array(17).keys()],0):0,pid:text(m.pid,64)};
+  ws.prof={n:text(m.n,12)||'لاعب',s:this.color(num(m.s,[0,1,2,3,4,5,6,7],0)),ch:wallet.owns(ws.acc?.id,m.ch)?num(m.ch,[...Array(17).keys()],0):0,pid:text(m.pid,64),id:ws.acc?.id||''};
   ws.room=this;ws.away=false;this.clients.push(ws);ws.rid=require('crypto').randomBytes(12).toString('hex');tx(ws,{t:'rid',k:ws.rid,code:this.code});this.lobby()}
  // إعادة لاعب انقطع خلال 30 ثانية
  rejoin(ws,k){
@@ -232,6 +232,7 @@ function handle(ws,m){
 
 const server=http.createServer((q,s)=>{s.writeHead(200,{'content-type':'text/plain; charset=utf-8'});s.end('zill server ok\n')});
 const wss=new WebSocketServer({server,maxPayload:2048});
+friends.setStatus(id=>{for(const r of rooms.values())if(r.clients.some(c=>!c.away&&c.acc?.id===id))return{n:r.clients.length,max:r.cfg.max,game:r.on};return null});
 wss.on('connection',(ws,req)=>{
  const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',').pop().trim();
  let queue=null; // الرسائل التي تلي الدخول تنتظر نتيجته

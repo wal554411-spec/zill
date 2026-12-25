@@ -2,12 +2,14 @@
 const{db}=require('./accounts');
 const wallet=require('./wallet');
 const online=new Map(); // id -> اتصال الأصدقاء
+let status=()=>null;const setStatus=f=>status=f; // أين الصديق: في فريق أو في جولة
+const asked=new Map(); // طلبات الانضمام المعلقة: "الطالب>المطلوب" -> وقت الانتهاء
 const tx=(ws,m)=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(m))};
 const load=async id=>({av:0,f:[],in:[],b:[],...JSON.parse(await db(['GET','zill:s:'+id])||'{}')});
 const save=(id,s)=>db(['SET','zill:s:'+id,JSON.stringify(s)]);
 async function card(id){
  const k=await db(['GET','zill:id:'+id]),u=k&&JSON.parse(await db(['GET',k])||'null');
- if(!u)return null;const s=await load(id);return{id,n:u.n,av:s.av,fr:s.fr|0,bn:s.bn|0,on:online.has(id)}}
+ if(!u)return null;const s=await load(id);return{id,n:u.n,av:s.av,fr:s.fr|0,bn:s.bn|0,on:online.has(id),st:status(id)}}
 async function state(ws){
  const me=ws.acc.id,s=await load(me),w=await wallet.load(me),list=async a=>(await Promise.all(a.map(card))).filter(Boolean);
  tx(ws,{t:'so',coins:w.c,own:w.own,av:s.av,fr:s.fr|0,bn:s.bn|0,friends:await list(s.f),reqs:await list(s.in),blocked:await list(s.b)})}
@@ -30,12 +32,20 @@ async function run(ws,m){
   else if(s.f.includes(id))note='أنتما صديقان بالفعل';
   else if(s.f.length>=50)note='قائمتك ممتلئة';
   else if(s.in.includes(id)){link();note='صرتما صديقين'}
-  else{note='أُرسل الطلب';if(!o.b.includes(me)&&!o.in.includes(me)&&o.in.length<30){o.in.push(me);tx(online.get(id),{t:'so',note:`طلب صداقة من ${ws.acc.n}`})}}}
+  else{note='أُرسل الطلب';if(!o.b.includes(me)&&!o.in.includes(me)&&o.in.length<30){o.in.push(me);tx(online.get(id),{t:'so',freq:{id:me,n:ws.acc.n}})}}}
  else if(m.op==='accept'){if(s.in.includes(id)&&s.f.length<50&&o.f.length<50)link()}
  else if(m.op==='reject')s.in=drop(s.in,id);
  else if(m.op==='remove')unlink();
  else if(m.op==='block'){unlink();if(!s.b.includes(id)&&s.b.length<100)s.b.push(id)}
  else if(m.op==='unblock')s.b=drop(s.b,id);
+ else if(m.op==='joinreq'){
+  if(!s.f.includes(id))return;const to=online.get(id);
+  if(!to)return tx(ws,{t:'so',note:c.n+' غير متصل الآن'});
+  asked.set(me+'>'+id,Date.now()+60000);tx(to,{t:'so',joinreq:{id:me,n:ws.acc.n}});return tx(ws,{t:'so',note:'أُرسل طلب الانضمام'})}
+ else if(m.op==='joinok'){
+  // لا يُقبل إلا طلب أُرسل فعلا ولم تنته مدته
+  const k=id+'>'+me,code=String(m.code);if(!(asked.get(k)>Date.now())||!/^\d{4}$/.test(code)||!s.f.includes(id))return;
+  asked.delete(k);tx(online.get(id),{t:'so',joinok:{n:ws.acc.n,code}});return}
  else if(m.op==='invite'){
   const code=String(m.code),to=online.get(id);
   if(!s.f.includes(id)||!/^\d{4}$/.test(code))return;
@@ -54,4 +64,4 @@ function social(ws,m){
 async function presence(id,on){try{for(const f of (await load(id)).f)tx(online.get(f),{t:'so',presence:{id,on}})}catch(e){console.error(e)}}
 function join(ws){ws.social=true;online.set(ws.acc.id,ws);presence(ws.acc.id,true)}
 function leave(ws){if(ws.social&&online.get(ws.acc.id)===ws){online.delete(ws.acc.id);presence(ws.acc.id,false)}}
-module.exports={social,join,leave};
+module.exports={social,join,leave,setStatus};

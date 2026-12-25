@@ -4,6 +4,7 @@ const {setMap,L2,P,pushOut,rooms:ROOMS,mid,spots,dist,los,path}=require('./map')
 const {battleSpawn,battleFire,battleTick}=require('./battle');
 const{auth}=require('./accounts');
 const friends=require('./friends');
+const wallet=require('./wallet');
 const R=Math.random,pick=a=>a[R()*a.length|0];
 const BOTS=['سلمى','كريم','نورة','ياسين','أمين','ليلى','سامي'],rooms=new Map();
 const num=(v,list,d)=>list.includes(+v)?+v:d;
@@ -21,11 +22,20 @@ class Room{
   (only?[only]:this.clients.filter(c=>!c.away)).forEach(c=>tx(c,{t:'lobby',code:this.code,l,cfg:this.cfg,me:this.clients.indexOf(c),owner:this.clients.indexOf(this.owner),on:this.on}))}
  color(want){const used=this.clients.map(c=>c.prof.s);return used.includes(want)?[0,1,2,3,4,5,6,7].find(i=>!used.includes(i)):want}
  add(ws,m){
-  ws.prof={n:text(m.n,12)||'لاعب',s:this.color(num(m.s,[0,1,2,3,4,5,6,7],0)),ch:num(m.ch,[...Array(17).keys()],0),pid:text(m.pid,64)};
-  ws.room=this;ws.away=false;this.clients.push(ws);this.lobby()}
+  ws.prof={n:text(m.n,12)||'لاعب',s:this.color(num(m.s,[0,1,2,3,4,5,6,7],0)),ch:wallet.owns(ws.acc?.id,m.ch)?num(m.ch,[...Array(17).keys()],0):0,pid:text(m.pid,64)};
+  ws.room=this;ws.away=false;this.clients.push(ws);ws.rid=require('crypto').randomBytes(12).toString('hex');tx(ws,{t:'rid',k:ws.rid,code:this.code});this.lobby()}
+ // إعادة لاعب انقطع خلال 30 ثانية
+ rejoin(ws,k){
+  const old=this.clients.find(c=>c.rid===k);if(old){this.remove(old);old.terminate()}
+  const h=this.held?.get(k);
+  if(!this.on||!h||h.until<Date.now()||!this.ps.includes(h.p))return tx(ws,{t:'gone'});
+  this.held.delete(k);Object.assign(ws,{room:this,away:false,rid:k,prof:h.prof,p:h.p});h.p.h=true;h.p.ws=ws;this.clients.push(ws);
+  tx(ws,{t:'rejoined',x:h.p.x,z:h.p.z,dead:this.ps.filter(p=>!p.alive).map(p=>p.i)})}
  remove(ws){
   const i=this.clients.indexOf(ws);if(i<0)return;this.clients.splice(i,1);ws.room=null;
-  if(!this.clients.length){this.stop();rooms.delete(this.code);return}
+  if(this.on&&ws.p&&ws.rid)(this.held||(this.held=new Map())).set(ws.rid,{p:ws.p,prof:ws.prof,until:Date.now()+30000});
+  const close=()=>{if(!this.clients.length){this.stop();rooms.delete(this.code)}};
+  if(!this.clients.length){if(this.on&&ws.p){const p=ws.p;ws.p=null;p.h=false;p.ws=null;p.path=[];p.wait=0;setTimeout(close,31000)}else close();return}
   if(this.owner===ws)this.owner=this.clients[0];
   if(this.cfg.pick>=this.clients.length)this.cfg.pick=-1;
   const p=ws.p;ws.p=null;
@@ -65,7 +75,7 @@ class Room{
   const r=[...this.clients.map(x=>({...x.prof,h:true})),...BOTS.slice(0,n-this.clients.length).map((b,i)=>({n:b,s:free[i],ch:1+(Math.random()*16|0),h:false}))];
   const tms=c.mode==='battle'&&c.team;if(tms){const k=giveTeams(r);if(k[0]>4||k[1]>4){return tx(ws,{t:'err',m:'أقصى حجم للفريق 4'})}}
   const imp=c.mode==='hunt'&&c.pick>=0?c.pick:R()*n|0;
-  this.ps=r.map((x,i)=>({team:tms?x.tm:-1,n:x.n,s:x.s,h:x.h,i,x:0,z:0,ry:0,y:0,alive:true,body:false,anim:0,path:[],wait:0,score:0,rp:0,tasks:0,ws:this.clients[i]||null}));
+  this.ps=r.map((x,i)=>({team:tms?x.tm:-1,n:x.n,s:x.s,h:x.h,i,x:0,z:0,ry:0,y:0,alive:true,body:false,anim:0,path:[],wait:0,score:0,rp:0,tasks:0,ws:this.clients[i]||null}));this.t0=Date.now();
   this.clients.forEach((x,i)=>{x.p=this.ps[i];x.away=false;tx(x,{t:'you',i})});
   Object.assign(this,{on:true,meet:false,imp:this.ps[imp],mode:c.mode,tl:c.dur,done:0,goal:Math.round(c.tasks*n/6),cd:c.mode==='hunt'?5:12,sabT:0,sabCd:r[imp].h?0:20,sus:{},killN:0,last:Date.now()});
   this.seats();
@@ -92,7 +102,16 @@ class Room{
    this.ps.forEach(p=>{if(p===this.imp){if(impWon)p.score+=Math.round(2*Math.max(0,this.tl))}else if(p.alive)p.score+=Math.round(el)+100});
    sc=this.ps.map(p=>p.score)}
   if(this.mode==='battle')sc=this.ps.map(p=>p.score);
-  this.stop();this.clients.forEach(c=>{c.away=true;c.p=null});this.all({t:'end',impWon,sc})}
+  this.stop();this.clients.forEach(c=>{c.away=true;c.p=null});this.all({t:'end',impWon,sc});this.reward(impWon,sc)}
+ // المكافأة لمباراة دامت دقيقة وفيها لاعبان مسجلان على الأقل
+ reward(impWon,sc){
+  const real=this.ps.filter(p=>p.ws&&p.ws.acc&&this.clients.includes(p.ws));
+  if(Date.now()-this.t0<60000||new Set(real.map(p=>p.ws.acc.id)).size<2)return;
+  const sum=t=>this.ps.reduce((a,p,i)=>a+(p.team===t?sc[i]:0),0);
+  real.forEach(p=>{const b=this.mode==='battle';
+   const win=b?(p.team>=0?sum(p.team)>=sum(1-p.team):sc[p.i]===Math.max(...sc)):(p===this.imp)===impWon;
+   const n=(win?200:100)+(b?10*sc[p.i]:50*p.tasks),ws=p.ws;
+   wallet.earn(ws.acc.id,n).then(got=>tx(ws,{t:'reward',n:got})).catch(console.error)})}
  sab(){if(this.meet||this.sabCd>0||this.mode==='hunt')return;this.sabT=12;this.sabCd=35;this.all({t:'sab'})}
  meeting(by,body){
   this.meet=true;this.votes={};
@@ -187,6 +206,7 @@ function create(ws,m){
  r.add(ws,m)}
 function handle(ws,m){
  if(m.t==='ping')return tx(ws,{t:'pong'});
+ if(m.t==='rejoin'){const x=rooms.get(String(m.code));if(x&&!ws.room)x.rejoin(ws,String(m.k));else tx(ws,{t:'gone'});return}
  if(m.t==='so')return friends.social(ws,m);
  const r=ws.room;
  if(ws.acc&&(m.t==='create'||m.t==='join'))m.n=ws.acc.n;
@@ -201,7 +221,7 @@ function handle(ws,m){
  else if(m.t==='back'){ws.away=false;r.lobby(ws)}
  else if(m.t==='me'){ // جاهزية اللاعب ولون بدلته، في اللوبي فقط
   if(r.on||r.counting)return;
-  if('r'in m)ws.prof.r=!!m.r;if('tm'in m)ws.prof.tm=m.tm?1:0;if('ch'in m)ws.prof.ch=num(m.ch,[...Array(17).keys()],0);if(text(m.n,12))ws.prof.n=text(m.n,12);
+  if('r'in m)ws.prof.r=!!m.r;if('tm'in m)ws.prof.tm=m.tm?1:0;if('ch'in m)ws.prof.ch=wallet.owns(ws.acc?.id,m.ch)?num(m.ch,[...Array(17).keys()],0):0;if(text(m.n,12))ws.prof.n=text(m.n,12);
   const s=num(m.s,[0,1,2,3,4,5,6,7],-1);if(s>=0&&!r.clients.some(c=>c!==ws&&c.prof.s===s))ws.prof.s=s;
   r.lobby()}
  else if(['set','start','kick'].includes(m.t)){
@@ -221,7 +241,7 @@ wss.on('connection',(ws,req)=>{
   if(m.t!=='auth'&&!queue)return handle(ws,m);
   const job=queue=(queue||Promise.resolve()).then(async()=>{
    if(m.t!=='auth')return handle(ws,m);
-   const out=await auth(m,ip);if(out.t==='auth'){ws.acc=out;if(m.social)friends.join(ws)}tx(ws,out)
+   const out=await auth(m,ip);if(out.t==='auth'){await wallet.load(out.id);ws.acc=out;if(m.social)friends.join(ws)}tx(ws,out)
   }).catch(e=>{console.error(e);tx(ws,{t:'autherr',m:'تعذر الوصول إلى قاعدة الحسابات'})}).then(()=>{if(queue===job)queue=null})}catch(e){console.error(e)}});
  ws.on('close',()=>{friends.leave(ws);ws.room?.remove(ws)})});
 setInterval(()=>wss.clients.forEach(ws=>{if(!ws.alive)return ws.terminate();ws.alive=false;ws.ping()}),15000);

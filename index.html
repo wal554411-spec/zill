@@ -1405,7 +1405,20 @@ ${SO.blocked.length?'<h3>المحظورون</h3>'+SO.blocked.map(p=>row(p,btn('u
   if(SO.found?.id===id)SO.found=null;soSend(op,{id})})}
 const SBURL='https://zifblbkmaltzqjpzygle.supabase.co',SBKEY='sb_publishable_Z35_wnKw73ReoucHwRONZQ_K06O8poN',SBBACK='com.zill.game://auth';
 let socialMsg=()=>{};
+async function googleNative(msg){
+ const S=window.Capacitor?.Plugins?.SocialLogin;if(!S)return msg('هذا الدخول يعمل داخل تطبيق APK فقط');
+ socialMsg=msg;msg('⏳ اختر حسابك…');
+ try{
+  await S.initialize({google:{webClientId:'49932956184-0skfmgfa0irtfajb01sh6d825c1cg0vl.apps.googleusercontent.com'}});
+  const a=await S.login({provider:'google',options:{style:'standard'}});
+  const r=await fetch(SBURL+'/auth/v1/token?grant_type=id_token',{method:'POST',headers:{apikey:SBKEY,'Content-Type':'application/json'},body:JSON.stringify({provider:'google',id_token:a.result.idToken})});
+  const j=await r.json();if(!j.access_token)return msg('Supabase: '+(j.msg||j.error_description||r.status));
+  logging=true;msg('⏳ جارٍ الاتصال…');
+  const go=()=>send({t:'auth',mode:'sb',at:j.access_token});hostConn?go():connect(go);
+ }catch(e){msg('فشل الدخول: '+(e?.message||e))}
+}
 async function social(provider,msg){
+ if(provider==='google')return googleNative(msg);
  const B=window.Capacitor?.Plugins?.Browser;if(!B)return msg('هذا الدخول يعمل داخل تطبيق APK فقط');
  socialMsg=msg;msg('⏳ فتح المتصفح…');
  const v=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');

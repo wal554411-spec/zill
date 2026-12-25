@@ -14,7 +14,7 @@ const tx=(ws,m)=>{if(ws.readyState===1)ws.send(JSON.stringify(m))};
 const giveTeams=r=>{const n=[0,0];r.forEach(p=>{if(p.h){p.tm=p.tm?1:0;n[p.tm]++}});r.forEach(p=>{if(!p.h){p.tm=n[0]<=n[1]?0:1;n[p.tm]++}});r.forEach(p=>p.n=(p.tm?'[أحمر] ':'[أزرق] ')+p.n);return n};
 class Room{
  constructor(code,pub,owner){Object.assign(this,{code,clients:[],owner,on:false,meet:false,
-  cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',team:0,view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}})}
+  cfg:{name:'غرفة '+code,pub,max:6,bots:0,mode:'classic',team:0,view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}})}
  all(m){this.clients.forEach(c=>tx(c,m))}
  total(){return this.clients.length+Math.min(this.cfg.bots,this.cfg.max-this.clients.length)}
  lobby(only){const l=this.clients.map(c=>c.prof);
@@ -25,30 +25,32 @@ class Room{
   ws.prof={n:text(m.n,12)||'لاعب',s:this.color(num(m.s,[0,1,2,3,4,5,6,7],0)),ch:wallet.owns(ws.acc?.id,m.ch)?num(m.ch,[...Array(17).keys()],0):0,pid:text(m.pid,64),id:ws.acc?.id||''};
   ws.room=this;ws.away=false;this.clients.push(ws);ws.rid=require('crypto').randomBytes(12).toString('hex');tx(ws,{t:'rid',k:ws.rid,code:this.code});this.lobby()}
  // إعادة لاعب انقطع خلال 30 ثانية
- rejoin(ws,k){
+ rejoin(ws,k,full){
   const old=this.clients.find(c=>c.rid===k);if(old){this.remove(old);old.terminate()}
   const h=this.held?.get(k);
-  if(!this.on||!h||h.until<Date.now()||!this.ps.includes(h.p))return tx(ws,{t:'gone'});
-  this.held.delete(k);Object.assign(ws,{room:this,away:false,rid:k,prof:h.prof,p:h.p});h.p.h=true;h.p.ws=ws;this.clients.push(ws);
+  if(!this.on||!h||!this.ps.includes(h.p))return tx(ws,{t:'gone'});
+  this.held.delete(k);clearTimeout(this.closeT);Object.assign(ws,{room:this,away:false,rid:k,prof:h.prof,p:h.p});h.p.h=true;h.p.off=false;h.p.ws=ws;this.clients.push(ws);
+  if(!this.clients.includes(this.owner))this.owner=ws;
+  // من أعاد فتح اللعبة يحتاج بيانات المباراة من جديد
+  if(full){tx(ws,{t:'you',i:h.p.i});tx(ws,this.startMsg)}
   tx(ws,{t:'rejoined',x:h.p.x,z:h.p.z,dead:this.ps.filter(p=>!p.alive).map(p=>p.i)})}
  remove(ws){
   const i=this.clients.indexOf(ws);if(i<0)return;this.clients.splice(i,1);ws.room=null;
-  if(this.on&&ws.p&&ws.rid)(this.held||(this.held=new Map())).set(ws.rid,{p:ws.p,prof:ws.prof,until:Date.now()+30000});
+  if(this.on&&ws.p&&ws.rid)(this.held||(this.held=new Map())).set(ws.rid,{p:ws.p,prof:ws.prof});
   const close=()=>{if(!this.clients.length){this.stop();rooms.delete(this.code)}};
-  if(!this.clients.length){if(this.on&&ws.p){const p=ws.p;ws.p=null;p.h=false;p.ws=null;p.path=[];p.wait=0;setTimeout(close,31000)}else close();return}
+  if(!this.clients.length){if(this.on&&ws.p){const p=ws.p;ws.p=null;p.h=false;p.off=true;p.ws=null;p.path=[];p.wait=0;this.closeT=setTimeout(close,180000)}else close();return}
   if(this.owner===ws)this.owner=this.clients[0];
   if(this.cfg.pick>=this.clients.length)this.cfg.pick=-1;
   const p=ws.p;ws.p=null;
-  if(this.on&&p){p.h=false;p.ws=null;p.path=[];p.wait=0;this.allVoted()}
+  if(this.on&&p){p.h=false;p.off=true;p.ws=null;p.path=[];p.wait=0;this.allVoted()}
   this.lobby()}
- stop(){this.on=this.meet=false;clearInterval(this.timer);clearTimeout(this.voteT);clearTimeout(this.outT)}
+ stop(){this.on=this.meet=false;this.held=null;clearInterval(this.timer);clearTimeout(this.voteT);clearTimeout(this.outT)}
  set(m){
   const c=this.cfg;
   if('map'in m)c.map=num(m.map,[0,1],c.map);
   if('name'in m)c.name=text(m.name,20)||c.name;
   if('pub'in m)c.pub=!!m.pub;
   if('max'in m)c.max=Math.max(this.clients.length,num(m.max,[2,3,4,5,6,7,8],c.max));
-  if('bots'in m)c.bots=num(m.bots,[0,1,2,3,4,5,6,7],c.bots);
   if('mode'in m&&['classic','hunt','battle'].includes(m.mode))c.mode=m.mode;
   if('team'in m)c.team=num(m.team,[0,1],c.team);
   if(c.mode!=='battle')c.max=Math.max(this.clients.length,Math.min(6,c.max));
@@ -70,7 +72,7 @@ class Room{
   if(this.on)return;
   if(c.mode!=='battle'&&this.clients.length>6)return tx(ws,{t:'err',m:'هذا النمط يتسع لستة لاعبين'});
   if(c.mode==='battle'&&c.team&&c.bots<1&&new Set(this.clients.map(x=>x.prof.tm?1:0)).size<2)return tx(ws,{t:'err',m:'ضع لاعبًا على الأقل في كل فريق'});
-  if(n<min)return tx(ws,{t:'err',m:`هذا النمط يحتاج ${min} لاعبين على الأقل، أضف بوتات`});
+  if(n<min)return tx(ws,{t:'err',m:`هذا النمط يحتاج ${min} لاعبين على الأقل، ادعُ أصدقاءك`});
   const used=this.clients.map(x=>x.prof.s),free=[0,1,2,3,4,5,6,7].filter(i=>!used.includes(i));
   const r=[...this.clients.map(x=>({...x.prof,h:true})),...BOTS.slice(0,n-this.clients.length).map((b,i)=>({n:b,s:free[i],ch:1+(Math.random()*16|0),h:false}))];
   const tms=c.mode==='battle'&&c.team;if(tms){const k=giveTeams(r);if(k[0]>4||k[1]>4){return tx(ws,{t:'err',m:'أقصى حجم للفريق 4'})}}
@@ -80,7 +82,8 @@ class Room{
   Object.assign(this,{on:true,meet:false,imp:this.ps[imp],mode:c.mode,tl:c.dur,done:0,goal:Math.round(c.tasks*n/6),cd:c.mode==='hunt'?5:12,sabT:0,sabCd:r[imp].h?0:20,sus:{},killN:0,last:Date.now()});
   this.seats();
   if(c.mode==='hunt')Object.assign(this.imp,c.map?L2(51,22):P(576,592));
-  this.all({t:'start',r,imp,map:c.map,mode:c.mode,view:c.view,kc:c.kc,dur:c.dur,tasks:c.tasks,frags:c.frags});
+  this.held=null;clearTimeout(this.closeT);
+  this.all(this.startMsg={t:'start',r,imp,map:c.map,mode:c.mode,view:c.view,kc:c.kc,dur:c.dur,tasks:c.tasks,frags:c.frags});
   if(c.mode==='battle'){this.tl=300;this.ps.forEach(p=>{p.alive=false;p.w=p.h?3:[1,2,3][R()*3|0]});this.ps.forEach(p=>battleSpawn(p,this.ps,this.env()))}
   this.timer=setInterval(()=>{try{this.tick()}catch(e){console.error(e)}},50)}
  env(){return{rooms:ROOMS,mid,pushOut,dist,los:(a,b)=>!(b.safe>Date.now())&&los(a,b),path,now:()=>Date.now()/1000,emit:m=>{if(m.t==='spawn'&&this.ps[m.i])this.ps[m.i].safe=Date.now()+3000;this.all(m)}}}
@@ -115,7 +118,7 @@ class Room{
  sab(){if(this.meet||this.sabCd>0||this.mode==='hunt')return;this.sabT=12;this.sabCd=35;this.all({t:'sab'})}
  meeting(by,body){
   this.meet=true;this.votes={};
-  const alive=this.ps.filter(p=>p.alive),w=alive.find(p=>!p.h&&this.sus[p.i]?.alive),near=alive.filter(p=>p!==by&&dist(p,body)<10);
+  const alive=this.ps.filter(p=>p.alive),w=alive.find(p=>!p.h&&!p.off&&this.sus[p.i]?.alive),near=alive.filter(p=>p!==by&&dist(p,body)<10);
   const hint=w?`${w.n}: رأيت ${this.sus[w.i].n} يفعلها!`:near.length?`${by.n}: كان ${near[0].n} قريبًا من الجثة.`:`${by.n}: لم أر أحدًا.`;
   this.all({t:'meet',body:body.i,hint,secs:this.cfg.vote});
   this.voteT=setTimeout(()=>this.tally(),this.cfg.vote*1000);
@@ -125,7 +128,7 @@ class Room{
   if(!this.meet||!this.on||this.outT_on)return;clearTimeout(this.voteT);
   const alive=this.ps.filter(p=>p.alive),t={};
   alive.forEach(p=>{let v=this.votes[p.i];
-   if(!p.h)v=p!==this.imp&&this.sus[p.i]?.alive?this.sus[p.i].i:R()<.5?-1:pick(alive.filter(o=>o!==p)).i;
+   if(!p.h&&!p.off)v=p!==this.imp&&this.sus[p.i]?.alive?this.sus[p.i].i:R()<.5?-1:pick(alive.filter(o=>o!==p)).i;
    if(v!==undefined)t[v]=(t[v]||0)+1});
   const top=Object.entries(t).sort((a,b)=>b[1]-a[1]);
   const o=top[0]&&+top[0][0]>=0&&(!top[1]||top[0][1]>top[1][1])?+top[0][0]:-1;
@@ -163,15 +166,15 @@ class Room{
    if(battleTick(this.ps,dt,this.cfg.frags,this.tl,this.env()))return this.end(false);
    return this.sendState(dt)}
   this.cd-=dt;this.sabT-=dt;this.sabCd-=dt;
-  for(const p of this.ps){if(p.body)p.anim+=dt;if(!p.h&&p.alive)hunt?this.huntBot(p,dt):this.bot(p,dt);if(!this.on||this.meet)return}
+  for(const p of this.ps){if(p.body)p.anim+=dt;if(!p.h&&!p.off&&p.alive)hunt?this.huntBot(p,dt):this.bot(p,dt);if(!this.on||this.meet)return}
   if(hunt){this.tl=Math.max(0,this.tl-dt);
-   if(!imp.h&&this.cd<=0&&this.cfg.dur-this.tl>=5){const v=this.ps.find(o=>o!==imp&&o.alive&&dist(o,imp)<2&&los(o,imp));if(v){this.kill(imp,v);if(!this.on)return}}
+   if(!imp.h&&!imp.off&&this.cd<=0&&this.cfg.dur-this.tl>=5){const v=this.ps.find(o=>o!==imp&&o.alive&&dist(o,imp)<2&&los(o,imp));if(v){this.kill(imp,v);if(!this.on)return}}
    if(this.tl<=0)return this.end(false)}
   else{
-   if(!imp.h&&imp.alive){this.sab();
+   if(!imp.h&&!imp.off&&imp.alive){this.sab();
     if(this.cd<=0){const v=this.ps.find(o=>o!==imp&&o.alive&&dist(o,imp)<2&&!this.ps.some(w=>w!==o&&w!==imp&&w.alive&&dist(w,imp)<9&&los(w,imp)));
      if(v){this.kill(imp,v);if(!this.on)return;imp.path=path(imp,pick(spots));imp.wait=0}}}
-   for(const p of this.ps)if(!p.h&&p.alive&&p!==imp){const b=this.ps.find(o=>o.body&&o.anim>2&&dist(o,p)<5&&los(o,p));if(b){this.meeting(p,b);return}}}
+   for(const p of this.ps)if(!p.h&&!p.off&&p.alive&&p!==imp){const b=this.ps.find(o=>o.body&&o.anim>2&&dist(o,p)<5&&los(o,p));if(b){this.meeting(p,b);return}}}
   this.sendState(dt)}
  sendState(dt){
   if((this.netT=(this.netT||0)-dt)>0)return;this.netT=.08;
@@ -206,7 +209,8 @@ function create(ws,m){
  r.add(ws,m)}
 function handle(ws,m){
  if(m.t==='ping')return tx(ws,{t:'pong'});
- if(m.t==='rejoin'){const x=rooms.get(String(m.code));if(x&&!ws.room)x.rejoin(ws,String(m.k));else tx(ws,{t:'gone'});return}
+ if(m.t==='rejoin'){const x=rooms.get(String(m.code));if(x&&!ws.room)x.rejoin(ws,String(m.k),!!m.full);else tx(ws,{t:'gone'});return}
+ if(m.t==='check'){const x=rooms.get(String(m.code));return tx(ws,{t:x&&x.on&&x.held?.has(String(m.k))?'alive':'gone'})}
  if(m.t==='so')return friends.social(ws,m);
  const r=ws.room;
  if(ws.acc&&(m.t==='create'||m.t==='join'))m.n=ws.acc.n;

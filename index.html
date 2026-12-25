@@ -1043,7 +1043,9 @@ function bindChat(){drawLog();const say_=t=>t.trim()&&send({t:'chat',m:t});
 function countdown(n){clearInterval(countdown.t);const end=Date.now()+n*1000,f=()=>{const e=$('vt');if(!e)return clearInterval(countdown.t);e.textContent=''+Math.max(0,Math.ceil((end-Date.now())/1000))};countdown.t=setInterval(f,500);f()}
 function onEvent(m){
  if(m.t==='lobby'){joining=false;lobby=m.l;if(pendingInvite){soSend('invite',{id:pendingInvite,code:m.code});pendingInvite=''}if(pendingOk){soSend('joinok',{id:pendingOk,code:m.code});pendingOk=''}myIdx=m.me;showLobby(m)}
- else if(m.t==='start')begin(m)
+ else if(m.t==='start'){if(rid)try{localStorage.zrej=JSON.stringify({code:rid.code,k:rid.k})}catch(e){}begin(m)}
+ else if(m.t==='rejoined'){me.x=m.x;me.z=m.z;m.dead.forEach(i=>{const p=ps[i];if(p){p.alive=false;if(p!==me&&mode!=='classic')p.g.visible=false}});say('عدت إلى المباراة',3)}
+ else if(m.t==='gone'){forgetMatch();menu();say('انتهت المباراة',3)}
   else if(m.t==='count'){intro(lastL?.cfg.mode||'classic',2900);lbCount()}
  else if(m.t==='chat'&&!on){addChat(m)}
  else if(!ps.length)return;
@@ -1066,8 +1068,8 @@ function onEvent(m){
   setTimeout(()=>{if(!on)return;meetOn=false;close();if(isHost())check()},3000);
  }
  else if(m.t==='reward'){$('ov').querySelector('h1')?.insertAdjacentHTML('afterend',`<p class="coins">+${m.n|0}</p>`)}
- else if(m.t==='end'&&battle()){on=false;meetOn=false;$('msg').textContent='';battleEnd(m)}
- else if(m.t==='end'){
+ else if(m.t==='end'&&battle()){forgetMatch();on=false;meetOn=false;$('msg').textContent='';battleEnd(m)}
+ else if(m.t==='end'){forgetMatch();
   on=false;meetOn=false;$('msg').textContent='';const win=(imp===me)===m.impWon;play(win?'victory':'game-over');
   const table=m.sc?`<div class="card" style="flex:none;width:min(520px,100%);display:grid;grid-template-columns:1fr 1fr;gap:6px 18px">${ps.map((p,i)=>({p,v:m.sc[i]})).sort((a,b)=>b.v-a.v).map(({p,v})=>`<div class="head slot"><span>${p===imp?'':p.alive?'':''} ${esc(p.n)}</span><b>${v}</b></div>`).join('')}</div>`:'';
   screen(`<h1>${win?'فزت':'خسرت'}</h1><p>${hunt()?'الوحش':'الدخيل'} كان: ${esc(imp.n)}</p>${table}<div class="row">${hostConn?'<button id="again" class="main">العودة للغرفة</button>':''}<button onclick="location.reload()">القائمة</button></div>`);
@@ -1084,6 +1086,16 @@ function tags(){const fx=-Math.sin(yaw),fz=-Math.cos(yaw),range=sabT>0&&imp!==me
   p.tag.visible=p!==me&&p.alive&&p.g.visible&&d<range&&dx*fx+dz*fz>d*.75&&los(me,p)&&los(cam.position,p);
   const k=Math.max(1,d/6);p.tag.scale.set(2.1*k,.525*k,1);
   p.tag.position.set(p.x,hgt(p.x,p.z)+(p.g.position.y||0)+(hunt()&&p===imp?2.75:2.17)+.08*k,p.z)}}
+function forgetMatch(){try{delete localStorage.zrej}catch(e){}}
+let rejAsked=false;
+// عند فتح اللعبة: إن كانت مباراتك ما زالت قائمة نعرض العودة إليها
+function offerRejoin(){
+ if(rejAsked)return;rejAsked=true;let r,u=srvURL();try{r=JSON.parse(localStorage.zrej)}catch(e){}
+ if(!r||!u)return;const sock=new WebSocket(u);
+ sock.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+  if(m.t==='hello')sock.send(JSON.stringify({t:'check',code:r.code,k:r.k}));
+  else if(m.t==='gone'){forgetMatch();sock.close()}
+  else if(m.t==='alive'){sock.close();ask('مباراتك ما زالت مستمرة','إعادة الاتصال',()=>connect(()=>{rid=r;if(prof.tok)send({t:'auth',mode:'tok',id:prof.acc,tok:prof.tok});send({t:'rejoin',code:r.code,k:r.k,full:true})}),forgetMatch)}}}
 function begin(m){
  endIntro();
  document.getElementById('lbn')?.remove();
@@ -1203,6 +1215,7 @@ function lbStage(){
 function lbFill(list,me,color){
  LB.rim.color.set(color);LB.ring.material.color.set(color);
  LB.men.forEach(a=>LB.sc.remove(a.g));
+ if(list.length<2){LB.cm.position.set(0,1.2,3.6);LB.cm.lookAt(0,.93,0)}else{LB.cm.position.set(0,1.35,5);LB.cm.lookAt(0,.95,0)}
  const order=[list[me],...list.filter((p,i)=>i!==me)].slice(0,5),at=[[0,0],[-.95,-.6],[.95,-.6],[-1.7,-1.3],[1.7,-1.3]];
  LB.men=order.map((p,i)=>{const a=astronaut(COLORS[p.s],p.ch),g=new THREE.Group();g.add(a.model);g.position.set(at[i][0],0,at[i][1]);LB.sc.add(g);return{g,mix:a.mix}});
  if(LB.run)return;LB.run=true;let last=performance.now();
@@ -1231,7 +1244,7 @@ ${own?`<button id="go" class="big">ابدأ<small>${ready}/${lobby.length} جا�
 <footer${lbOpen.chat?' class="open"':''}><button id="tchat" aria-label="الدردشة"></button><div id="log"></div><div class="row">${['هيا نبدأ','انتظروني','جاهز؟'].map(t=>`<button data-q="${t}">${t}</button>`).join('')}<input id="ci" maxlength="100" placeholder="اكتب رسالة"><button id="cs">أرسل</button></div></footer>
 <section id="drw"${lbOpen.set?'':' hidden'}><button id="xset">إغلاق ✕</button>
 ${own?`<div class="row"><input id="rname" maxlength="20" value="${esc(c.name)}" size="14"><button id="ren">تغيير الاسم</button></div>`:''}
-${opts('map','الخريطة',[[0,'المحطة'],[1,'المستشفى']])}${opts('bots','البوتات',[[0,'بلا'],...nums(c.mode==='battle'?[1,2,3,4,5,6,7]:[1,2,3,4,5])])}${opts('max','أقصى عدد',nums(c.mode==='battle'?[2,3,4,5,6,7,8]:[2,3,4,5,6]))}${opts('pub','الظهور',[[true,'عامة'],[false,'خاصة']])}
+${opts('map','الخريطة',[[0,'المحطة'],[1,'المستشفى']])}${'' && opts('bots','',[[0,'بلا'],...nums(c.mode==='battle'?[1,2,3,4,5,6,7]:[1,2,3,4,5])])}${opts('max','أقصى عدد',nums(c.mode==='battle'?[2,3,4,5,6,7,8]:[2,3,4,5,6]))}${opts('pub','الظهور',[[true,'عامة'],[false,'خاصة']])}
 ${c.mode==='battle'?opts('frags','إصابات الفوز',nums([10,15,25])):c.mode==='hunt'?opts('pick','الوحش',[[-1,'عشوائي'],...lobby.map((p,i)=>[i,esc(p.n)])])+opts('dur','المدة (ث)',nums([90,150,240])):opts('view','المنظور',[['tp','خلف اللاعب'],['fp','شخص أول']])+opts('vote','التصويت (ث)',nums([30,60,90]))+opts('kc','تهدئة القتل',nums([12,18,30]))+opts('tasks','المهام',[[8,'قليلة'],[14,'عادية'],[20,'كثيرة']])}</section></div>`);
  if(!LB)lbStage();$('stage').prepend(LB.cv);lbFill(lobby,L.me,M[3]);
  let px=null;LB.cv.onpointerdown=e=>px=e.clientX;LB.cv.onpointermove=e=>{if(px!==null){LB.turn+=(e.clientX-px)*.012;px=e.clientX}};LB.cv.onpointerup=LB.cv.onpointercancel=LB.cv.onpointerleave=()=>px=null;
@@ -1417,6 +1430,7 @@ function loginCard(isNew=true,note=''){
 function menu(){logging=false;prof.tok||skipped?soloLobby():loginScreen()}
 // لوبي فردي بلا اتصال: لا رمز ولا غرفة حتى تختار وضع الفريق
 function soloLobby(){
+ if(on)forgetMatch();setTimeout(offerRejoin,300);
  disconnect();mb.style.display='none';lbSeen=0;prof.n=prof.n||'لاعب';lbOpen={set:false,chat:false};
  lobby=[{n:prof.n,s:prof.s,ch:prof.ch}];
  showLobby({code:'',me:0,owner:0,cfg:{name:'',pub:false,max:1,bots:0,mode:soloMode,team:0,view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}});
@@ -1489,7 +1503,7 @@ function settings(back,inGame){
  bind('vol','vol');bind('voice','voice');bind('sn','sens');bind('sz','size');
  $('edit').onclick=()=>editLayout(()=>settings(back,inGame));
  $('rst').onclick=()=>{delete prof.lay3;prof.size=1;prof.sens=1;prof.vol=prof.voice=1;save();applyVolume();applyLayout();settings(back,inGame)};
- if($('leave'))$('leave').onclick=()=>location.reload();
+ if($('leave'))$('leave').onclick=()=>{forgetMatch();location.reload()};
 }
 function editLayout(done){
  if(PC){say('على الحاسوب يُستعمل لوحة المفاتيح',3);return}
@@ -1617,7 +1631,7 @@ function battleBot(p,dt,ps,env){
   else{if(!see)p.ry=Math.atan2(q.x-p.x,q.z-p.z);p.x+=(q.x-p.x)/l*step;p.z+=(q.z-p.z)/l*step;step=0}}}
 // تعيد true عند انتهاء الجولة
 function battleTick(ps,dt,goal,left,env){
- for(const p of ps){if(!p.alive){p.back-=dt;if(p.back<=0)battleSpawn(p,ps,env)}else if(!p.h)battleBot(p,dt,ps,env)}
+ for(const p of ps){if(!p.alive){p.back-=dt;if(p.back<=0)battleSpawn(p,ps,env)}else if(!p.h&&!p.off)battleBot(p,dt,ps,env)}
  return left<=0||ps.some(p=>(p.team>=0?ps.reduce((a,o)=>a+(o.team===p.team?o.score||0:0),0):p.score||0)>=goal)}
 //</battle>
 // ===== الأيدي والأسلحة: منظور الشخص الأول =====
@@ -1970,6 +1984,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .ask{background:#0d1b2ef5;border:2px solid #4ade80;border-radius:10px;padding:8px 14px;text-align:center;display:flex;flex-direction:column;gap:6px}
 .pl [data-fadd]{padding:1px 9px;border-color:#4ade80}
 </style>`);
+;document.head.insertAdjacentHTML('beforeend','<style>.ff{grid-template-rows:auto minmax(0,1fr)!important}#skg{touch-action:pan-y!important;grid-auto-rows:max-content;overscroll-behavior:contain;padding-bottom:40px;-webkit-overflow-scrolling:touch}#skg *{touch-action:pan-y!important}</style>');
 </script>
 <script>BOOT.ready.then(()=>{BOOT.p(30);const s=document.createElement('script');s.textContent=document.getElementById('main').textContent;document.body.append(s)})</script>
 </body>

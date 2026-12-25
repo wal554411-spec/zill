@@ -40,6 +40,6 @@ function battleBot(p,dt,ps,env){
   else{if(!see)p.ry=Math.atan2(q.x-p.x,q.z-p.z);p.x+=(q.x-p.x)/l*step;p.z+=(q.z-p.z)/l*step;step=0}}}
 // تعيد true عند انتهاء الجولة
 function battleTick(ps,dt,goal,left,env){
- for(const p of ps){if(!p.alive){p.back-=dt;if(p.back<=0)battleSpawn(p,ps,env)}else if(!p.h)battleBot(p,dt,ps,env)}
+ for(const p of ps){if(!p.alive){p.back-=dt;if(p.back<=0)battleSpawn(p,ps,env)}else if(!p.h&&!p.off)battleBot(p,dt,ps,env)}
  return left<=0||ps.some(p=>(p.team>=0?ps.reduce((a,o)=>a+(o.team===p.team?o.score||0:0),0):p.score||0)>=goal)}
 module.exports={GUNS,battleSpawn,battleFire,battleTick};

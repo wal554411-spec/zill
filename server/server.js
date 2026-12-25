@@ -10,7 +10,7 @@ const num=(v,list,d)=>list.includes(+v)?+v:d;
 const text=(v,n)=>String(v??'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,n);
 const tx=(ws,m)=>{if(ws.readyState===1)ws.send(JSON.stringify(m))};
 
-const giveTeams=r=>{const n=[0,0];r.forEach(p=>{if(p.h){p.tm=p.tm?1:0;n[p.tm]++}});r.forEach(p=>{if(!p.h){p.tm=n[0]<=n[1]?0:1;n[p.tm]++}});r.forEach(p=>p.n=(p.tm?'🔴 ':'🔵 ')+p.n);return n};
+const giveTeams=r=>{const n=[0,0];r.forEach(p=>{if(p.h){p.tm=p.tm?1:0;n[p.tm]++}});r.forEach(p=>{if(!p.h){p.tm=n[0]<=n[1]?0:1;n[p.tm]++}});r.forEach(p=>p.n=(p.tm?'[أحمر] ':'[أزرق] ')+p.n);return n};
 class Room{
  constructor(code,pub,owner){Object.assign(this,{code,clients:[],owner,on:false,meet:false,
   cfg:{name:'غرفة '+code,pub,max:6,bots:5,mode:'classic',team:0,view:'tp',pick:-1,vote:60,kc:18,dur:150,tasks:14,map:0,frags:15}})}

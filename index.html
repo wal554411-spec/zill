@@ -1403,6 +1403,29 @@ ${SO.blocked.length?'<h3>المحظورون</h3>'+SO.blocked.map(p=>row(p,btn('u
   if(op==='copy')return copyText(id);if(op==='invite')return invite(id);
   if((op==='remove'||op==='block')&&!b.dataset.sure){b.dataset.sure=1;b.textContent='تأكيد؟';return}
   if(SO.found?.id===id)SO.found=null;soSend(op,{id})})}
+const SBURL='https://zifblbkmaltzqjpzygle.supabase.co',SBKEY='sb_publishable_Z35_wnKw73ReoucHwRONZQ_K06O8poN',SBBACK='com.zill.game://auth';
+let socialMsg=()=>{};
+async function social(provider,msg){
+ const B=window.Capacitor?.Plugins?.Browser;if(!B)return msg('هذا الدخول يعمل داخل تطبيق APK فقط');
+ socialMsg=msg;msg('⏳ فتح المتصفح…');
+ const v=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+ const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+ const c=btoa(String.fromCharCode(...h)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ localStorage.setItem('zill_pkce',v);
+ B.open({url:SBURL+'/auth/v1/authorize?provider='+provider+'&redirect_to='+encodeURIComponent(SBBACK)+'&code_challenge='+c+'&code_challenge_method=s256'}).catch(()=>msg('تعذر فتح المتصفح'));
+}
+window.Capacitor?.Plugins?.App?.addListener('appUrlOpen',async({url})=>{
+ if(!url.startsWith(SBBACK))return;
+ window.Capacitor.Plugins.Browser?.close().catch(()=>{});
+ const code=new URLSearchParams(url.split('?')[1]?.split('#')[0]).get('code'),v=localStorage.getItem('zill_pkce');
+ if(!code||!v)return socialMsg('لم يكتمل الدخول، حاول مجددًا');
+ try{
+  const r=await fetch(SBURL+'/auth/v1/token?grant_type=pkce',{method:'POST',headers:{apikey:SBKEY,'Content-Type':'application/json'},body:JSON.stringify({auth_code:code,code_verifier:v})});
+  const j=await r.json();if(!j.access_token)return socialMsg('رفض Supabase الدخول، حاول مجددًا');
+  localStorage.removeItem('zill_pkce');logging=true;socialMsg('⏳ جارٍ الاتصال…');
+  const go=()=>send({t:'auth',mode:'sb',at:j.access_token});hostConn?go():connect(go);
+ }catch(e){socialMsg('تعذر الاتصال')}
+});
 function loginScreen(isNew=true,note=''){
  disconnect();mb.style.display='none';logging=true;
  screen(`<p id="st">${esc(note)}</p>`);const mark=$('st');
@@ -1411,7 +1434,7 @@ function loginScreen(isNew=true,note=''){
   f.onload=()=>{const w=f.contentWindow,d=f.contentDocument,msg=t=>{d.getElementById('msg').textContent=t};
    d.getElementById('name').maxLength=12;msg(note);new MutationObserver(()=>msg(mark.textContent)).observe(mark,{childList:true});
    w.onZillAuth=(act,data)=>{
-    if(act==='google')return msg('الدخول بغوغل قريبًا');
+    if(act==='google'||act==='facebook')return social(act,msg);
     if(act==='guest'||act==='offline'){skipped=true;logging=false;disconnect();return soloLobby()}
     if(data.name.length<3||data.password.length<6)return msg('الاسم 3 أحرف وكلمة المرور 6 على الأقل');
     msg('⏳ جارٍ الاتصال…');const go=()=>send({t:'auth',mode:act==='signup'?'new':'in',n:data.name,p:data.password});hostConn?go():connect(go)}}})}

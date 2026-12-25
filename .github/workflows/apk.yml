@@ -15,7 +15,7 @@ jobs:
         run: |
           mkdir app www && cp -r index.html skins ui www/ && cd app
           npm init -y
-          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 three@0.128.0 peerjs@1.5.4 @capacitor/app@7
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 three@0.128.0 peerjs@1.5.4 @capacitor/app@7 @capacitor/browser@7
           cp node_modules/three/build/three.min.js node_modules/three/examples/js/loaders/GLTFLoader.js node_modules/peerjs/dist/peerjs.min.js ../www/
           sed -i -E 's#src="https://(cdnjs|cdn\.jsdelivr)[^"]*/([^/"]+\.js)"#src="\2"#g' ../www/index.html
           sed -i "s|'__SERVER__'|'${SERVER_URL}'|" ../www/index.html
@@ -26,6 +26,7 @@ jobs:
           cp -r ../icons/. android/app/src/main/res/
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</activity>#<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="com.zill.game"/></intent-filter></activity>#' android/app/src/main/AndroidManifest.xml
           cat > android/app/src/main/java/com/zill/game/MainActivity.java <<'JAVA'
           package com.zill.game;
           import android.os.Build;

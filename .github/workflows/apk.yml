@@ -67,6 +67,7 @@ jobs:
         run: |
           [ -n "$KEYSTORE_B64" ] || { echo "::error::أضف السر KEYSTORE_B64 في إعدادات المستودع"; exit 1; }
           echo "$KEYSTORE_B64" | base64 -d > "$HOME/zill.keystore"
+          keytool -list -v -keystore "$HOME/zill.keystore" -storepass zillkey -alias zill | grep SHA1
           cat >> app/android/app/build.gradle <<'GRADLE'
           android {
               signingConfigs { debug {

@@ -1520,7 +1520,7 @@ function soloLobby(){
  $('ov').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{prof.s=+b.dataset.c;save();soloLobby()});
  $('go').textContent='العب';$('go').onclick=offline;
  $('team').onclick=teamScreen;
- $('me').onclick=profileScreen;$('wrb').onclick=()=>wardrobe();$('shp').onclick=()=>wardrobe(true);lbArrange(true);
+ $('me').onclick=()=>profileScreen();$('wrb').onclick=()=>wardrobe();$('shp').onclick=()=>wardrobe(true);lbArrange(true);
  $('opt').onclick=()=>settings(soloLobby);
  $('acc').onclick=()=>{if(!prof.tok)return loginScreen(false);
   screen('<div class="card"><h3>الخروج من الحساب؟</h3><div class="row"><button id="yes" class="red">خروج</button><button id="no">بقاء</button></div></div>');

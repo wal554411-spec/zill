@@ -189,7 +189,7 @@ button:active{transform:scale(.94)}
 :root{--u:min(.149vh,.067vw)}
 #btns{display:contents}
 .pc #btns{display:none}
-#fire,#kill,#use,#ads,#light,#reload,#report,#jump,#crouch,#vent,#sab{position:fixed;z-index:12;box-sizing:border-box;padding:0;border-radius:50%;border:2px solid #ffffff55;background:var(--i) center/66% no-repeat,radial-gradient(#ffffff14,#ffffff38);font-size:0;touch-action:none;box-shadow:0 2px 6px #0006}
+#fire,#kill,#use,#ads,#light,#reload,#report,#jump,#crouch,#vent,#sab{position:fixed;box-sizing:border-box;padding:0;border-radius:50%;border:2px solid #ffffff55;background:var(--i) center/66% no-repeat,radial-gradient(#ffffff14,#ffffff38);font-size:0;touch-action:none;box-shadow:0 2px 6px #0006}
 .bt{display:none}
 #fire:active,#kill:active,#use:active,#ads:active,#light:active,#reload:active,#report:active,#jump:active,#crouch:active,#vent:active,#sab:active{background-color:#ffffff55}
 #crouch.sel,#ads.sel{border-color:#f2c230;background-color:#f2c23055}
@@ -234,6 +234,16 @@ button:active{transform:scale(.94)}
 #stick{background:#ffffff14;border:3px double #ffffff77}
 #knob{background:#ddd;opacity:.75}
 #hpb{width:min(34vw,300px);height:9px;border-radius:2px;background:#0008}
+</style>
+<style id="theme">
+body:has(#ov:not(.hid)) #btns>*{opacity:0!important;pointer-events:none!important}
+.lb .dots{display:none!important}
+#flt{width:100%;min-width:0;padding:6px 0!important;font-size:12px!important;white-space:nowrap;overflow:hidden}
+#opt{min-width:44px;min-height:40px;border-radius:12px}
+#ov .card,#ov .me{background:#07182ce6;border:1px solid #3c8fb566;border-radius:14px;box-shadow:0 8px 30px #000a,inset 0 0 24px #1a5a8033}
+#ov .card h2,#ov .card h3{color:#fff;border-bottom:1px solid #3c8fb555;padding-bottom:6px}
+#ov .card button:not(.main):not(.red):not(.sel):not(.dot):not(#opt),#ov .me button:not(.main){background:linear-gradient(180deg,#12395ccc,#0a1f36cc);border:1px solid #3c8fb5aa;border-radius:10px;color:#eaf6ff}
+#ov input,#ov select{background:#04101fcc;border:1px solid #3c8fb588;border-radius:10px;color:#fff}
 </style>
 </head>
 <body>
@@ -1108,7 +1118,8 @@ function lbStage(){
  const disc=new THREE.Mesh(new THREE.CylinderGeometry(1,1.1,.12,48),new THREE.MeshLambertMaterial({color:0x26374d}));disc.position.y=-.07;sc.add(disc);
  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.02,.02,8,64),new THREE.MeshBasicMaterial());ring.rotation.x=Math.PI/2;sc.add(ring);
  const ring2=new THREE.Mesh(new THREE.TorusGeometry(1.22,.012,8,64),new THREE.MeshBasicMaterial({color:0xff5fa8}));ring2.rotation.x=Math.PI/2;ring2.position.y=-.08;sc.add(ring2);
- LB={cv,R3,sc,cm,rim,ring,men:[],turn:0,run:false}}
+ disc.visible=ring.visible=ring2.visible=false;
+  LB={cv,R3,sc,cm,rim,ring,men:[],turn:0,run:false}}
 function lbFill(list,me,color){
  LB.rim.color.set(color);LB.ring.material.color.set(color);
  LB.men.forEach(a=>LB.sc.remove(a.g));

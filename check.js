@@ -18,5 +18,12 @@ for(const n of['BLOCKS','WALLS','DOORS','PROPS','rooms','vents','spots','ROOMS2'
 // منطق القتال يجب أن يتطابق
 if(fs.existsSync('server/battle.js')){const core=fs.readFileSync('server/battle.js','utf8').replace(/\r/g,'').split('module.exports')[0],m=html.match(/\/\/<battle>\n([\s\S]*?)\/\/<\/battle>/);
  if(!m||m[1]!==core)fail('server/battle.js مختلف عن منطق القتال في index.html')}
+// الملفات الخارجية: موجودة، وكل ZA.اسم معرّف فيها
+const defs=new Set();
+for(const [,f] of html.matchAll(/(?:src="|url\()(assets\/[^")]+)/g)){
+ if(!fs.existsSync(f)){fail('ملف ناقص: '+f);continue}
+ if(f.endsWith('.js')){const c=fs.readFileSync(f,'utf8');syntax(c,f);for(const [,k] of c.matchAll(/^ZA\.(\w+)=/gm))defs.add(k)}}
+for(const [,k] of html.matchAll(/\bZA\.(\w+)/g))if(!defs.has(k))fail('بيانات ناقصة: ZA.'+k);
+for(const [,id] of (html.match(/const SKINS=.*?\]\]/)||[''])[0].matchAll(/\["(\w+)",/g))if(!fs.existsSync('skins/'+id+'.js'))fail('سكن ناقص: skins/'+id+'.js');
 console.log(bad?`يوجد ${bad} مشكلة، لا ترفع`:'✅ كل شيء سليم');
 process.exit(bad?1:0);

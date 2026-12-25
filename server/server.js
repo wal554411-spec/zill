@@ -21,7 +21,7 @@ class Room{
   (only?[only]:this.clients.filter(c=>!c.away)).forEach(c=>tx(c,{t:'lobby',code:this.code,l,cfg:this.cfg,me:this.clients.indexOf(c),owner:this.clients.indexOf(this.owner),on:this.on}))}
  color(want){const used=this.clients.map(c=>c.prof.s);return used.includes(want)?[0,1,2,3,4,5,6,7].find(i=>!used.includes(i)):want}
  add(ws,m){
-  ws.prof={n:text(m.n,12)||'لاعب',s:this.color(num(m.s,[0,1,2,3,4,5,6,7],0)),ch:num(m.ch,[0,1],0),pid:text(m.pid,64)};
+  ws.prof={n:text(m.n,12)||'لاعب',s:this.color(num(m.s,[0,1,2,3,4,5,6,7],0)),ch:num(m.ch,[...Array(17).keys()],0),pid:text(m.pid,64)};
   ws.room=this;ws.away=false;this.clients.push(ws);this.lobby()}
  remove(ws){
   const i=this.clients.indexOf(ws);if(i<0)return;this.clients.splice(i,1);ws.room=null;
@@ -62,7 +62,7 @@ class Room{
   if(c.mode==='battle'&&c.team&&c.bots<1&&new Set(this.clients.map(x=>x.prof.tm?1:0)).size<2)return tx(ws,{t:'err',m:'ضع لاعبًا على الأقل في كل فريق'});
   if(n<min)return tx(ws,{t:'err',m:`هذا النمط يحتاج ${min} لاعبين على الأقل، أضف بوتات`});
   const used=this.clients.map(x=>x.prof.s),free=[0,1,2,3,4,5,6,7].filter(i=>!used.includes(i));
-  const r=[...this.clients.map(x=>({...x.prof,h:true})),...BOTS.slice(0,n-this.clients.length).map((b,i)=>({n:b,s:free[i],ch:i%2,h:false}))];
+  const r=[...this.clients.map(x=>({...x.prof,h:true})),...BOTS.slice(0,n-this.clients.length).map((b,i)=>({n:b,s:free[i],ch:1+(Math.random()*16|0),h:false}))];
   const tms=c.mode==='battle'&&c.team;if(tms){const k=giveTeams(r);if(k[0]>4||k[1]>4){return tx(ws,{t:'err',m:'أقصى حجم للفريق 4'})}}
   const imp=c.mode==='hunt'&&c.pick>=0?c.pick:R()*n|0;
   this.ps=r.map((x,i)=>({team:tms?x.tm:-1,n:x.n,s:x.s,h:x.h,i,x:0,z:0,ry:0,y:0,alive:true,body:false,anim:0,path:[],wait:0,score:0,rp:0,tasks:0,ws:this.clients[i]||null}));
@@ -201,7 +201,7 @@ function handle(ws,m){
  else if(m.t==='back'){ws.away=false;r.lobby(ws)}
  else if(m.t==='me'){ // جاهزية اللاعب ولون بدلته، في اللوبي فقط
   if(r.on||r.counting)return;
-  if('r'in m)ws.prof.r=!!m.r;if('tm'in m)ws.prof.tm=m.tm?1:0;if('ch'in m)ws.prof.ch=num(m.ch,[0,1],0);if(text(m.n,12))ws.prof.n=text(m.n,12);
+  if('r'in m)ws.prof.r=!!m.r;if('tm'in m)ws.prof.tm=m.tm?1:0;if('ch'in m)ws.prof.ch=num(m.ch,[...Array(17).keys()],0);if(text(m.n,12))ws.prof.n=text(m.n,12);
   const s=num(m.s,[0,1,2,3,4,5,6,7],-1);if(s>=0&&!r.clients.some(c=>c!==ws&&c.prof.s===s))ws.prof.s=s;
   r.lobby()}
  else if(['set','start','kick'].includes(m.t)){

@@ -13,7 +13,7 @@ jobs:
         env:
           SERVER_URL: ${{ vars.SERVER_URL }}
         run: |
-          mkdir app www && cp index.html www/ && cd app
+          mkdir app www && cp -r index.html skins assets www/ && cd app
           npm init -y
           npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 three@0.128.0 peerjs@1.5.4 @capacitor/app@7
           cp node_modules/three/build/three.min.js node_modules/three/examples/js/loaders/GLTFLoader.js node_modules/peerjs/dist/peerjs.min.js ../www/

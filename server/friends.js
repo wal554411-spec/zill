@@ -5,7 +5,7 @@ const online=new Map(); // id -> اتصال الأصدقاء
 let status=()=>null;const setStatus=f=>status=f; // أين الصديق: في فريق أو في جولة
 const asked=new Map(); // طلبات الانضمام المعلقة: "الطالب>المطلوب" -> وقت الانتهاء
 const tx=(ws,m)=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(m))};
-const load=async id=>({av:0,f:[],in:[],b:[],...JSON.parse(await db(['GET','zill:s:'+id])||'{}')});
+const load=async id=>({likes:0,m:0,w:0,ch:0,av:0,f:[],in:[],b:[],...JSON.parse(await db(['GET','zill:s:'+id])||'{}')});
 const save=(id,s)=>db(['SET','zill:s:'+id,JSON.stringify(s)]);
 async function card(id){
  const k=await db(['GET','zill:id:'+id]),u=k&&JSON.parse(await db(['GET',k])||'null');
@@ -17,11 +17,20 @@ const drop=(a,x)=>a.filter(i=>i!==x);
 async function run(ws,m){
  const me=ws.acc.id,id=String(m.id??'');
  if(m.op==='me')return state(ws);
+ if(m.op==='profile')return profile(ws,/^\d{7}$/.test(id)?id:me);
  if(m.op==='buy'){await wallet.buy(me,m.i);return state(ws)}
  const s=await load(me);
- if(m.op==='av'){if('av'in m)s.av=Math.min(4,Math.max(0,m.av|0));if('fr'in m)s.fr=Math.min(4,Math.max(0,m.fr|0));if('bn'in m)s.bn=Math.min(5,Math.max(0,m.bn|0));await save(me,s);return state(ws)}
+ if(m.op==='av'){if('ch'in m&&wallet.owns(me,m.ch))s.ch=m.ch|0;if('av'in m)s.av=Math.min(4,Math.max(0,m.av|0));if('fr'in m)s.fr=Math.min(4,Math.max(0,m.fr|0));if('bn'in m)s.bn=Math.min(5,Math.max(0,m.bn|0));await save(me,s);return state(ws)}
  if(!/^\d{7}$/.test(id)||id===me)return tx(ws,{t:'so',note:'معرّف غير صالح'});
  const c=await card(id);if(!c)return tx(ws,{t:'so',note:'لا يوجد لاعب بهذا المعرّف'});
+ if(m.op==='like'){
+  // إعجاب واحد لكل لاعب في اليوم، وعشرون إعجابا على الأكثر
+  const day=new Date().toISOString().slice(0,10);if(s.ld!==day){s.ld=day;s.lk=[]}
+  if(s.lk.includes(id))return tx(ws,{t:'so',note:'أعجبت به اليوم'});
+  if(s.lk.length>=20)return tx(ws,{t:'so',note:'انتهت إعجابات اليوم'});
+  const t=await load(id);if(t.b.includes(me))return;
+  s.lk.push(id);t.likes++;await save(me,s);await save(id,t);
+  tx(online.get(id),{t:'so',note:ws.acc.n+' أعجب بملفك'});return profile(ws,id)}
  if(m.op==='find')return tx(ws,{t:'so',found:{id,n:c.n,av:c.av}});
  const o=await load(id);
  const link=()=>{s.in=drop(s.in,id);o.in=drop(o.in,me);if(!s.f.includes(id))s.f.push(id);if(!o.f.includes(me))o.f.push(me)};
@@ -55,6 +64,12 @@ async function run(ws,m){
  await save(me,s);await save(id,o);
  if(note)tx(ws,{t:'so',note});
  await state(ws);if(online.has(id))await state(online.get(id))}
+async function profile(ws,id){
+ const me=ws.acc.id,k=await db(['GET','zill:id:'+id]),u=k&&JSON.parse(await db(['GET',k])||'null');
+ if(!u)return tx(ws,{t:'so',note:'لا يوجد لاعب بهذا المعرّف'});
+ const t=await load(id),s=id===me?t:await load(me),day=new Date().toISOString().slice(0,10);
+ tx(ws,{t:'so',profile:{id,n:u.n,av:t.av,fr:t.fr|0,bn:t.bn|0,ch:t.ch|0,likes:t.likes,m:t.m,w:t.w,on:online.has(id),st:status(id),
+  liked:s.ld===day&&s.lk.includes(id),friend:s.f.includes(id),links:id===me?{g:!!u.g||!u.salt,pw:!!u.salt}:undefined}})}
 let chain=Promise.resolve(); // عملية واحدة في كل مرة حتى لا تتداخل الكتابة
 function social(ws,m){
  if(!ws.acc||!ws.social)return;
@@ -64,4 +79,6 @@ function social(ws,m){
 async function presence(id,on){try{for(const f of (await load(id)).f)tx(online.get(f),{t:'so',presence:{id,on}})}catch(e){console.error(e)}}
 function join(ws){ws.social=true;online.set(ws.acc.id,ws);presence(ws.acc.id,true)}
 function leave(ws){if(ws.social&&online.get(ws.acc.id)===ws){online.delete(ws.acc.id);presence(ws.acc.id,false)}}
-module.exports={social,join,leave,setStatus};
+// نتيجة مباراة محتسبة
+const record=(id,win)=>chain=chain.then(async()=>{const s=await load(id);s.m++;if(win)s.w++;await save(id,s)}).catch(console.error);
+module.exports={social,join,leave,setStatus,record};

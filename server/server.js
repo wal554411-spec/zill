@@ -114,6 +114,7 @@ class Room{
   real.forEach(p=>{const b=this.mode==='battle';
    const win=b?(p.team>=0?sum(p.team)>=sum(1-p.team):sc[p.i]===Math.max(...sc)):(p===this.imp)===impWon;
    const n=(win?200:100)+(b?10*sc[p.i]:50*p.tasks),ws=p.ws;
+   friends.record(ws.acc.id,win);
    wallet.earn(ws.acc.id,n).then(got=>tx(ws,{t:'reward',n:got})).catch(console.error)})}
  sab(){if(this.meet||this.sabCd>0||this.mode==='hunt')return;this.sabT=12;this.sabCd=35;this.all({t:'sab'})}
  meeting(by,body){
@@ -246,7 +247,7 @@ wss.on('connection',(ws,req)=>{
   if(m.t!=='auth'&&!queue)return handle(ws,m);
   const job=queue=(queue||Promise.resolve()).then(async()=>{
    if(m.t!=='auth')return handle(ws,m);
-   const out=await auth(m,ip);if(out.t==='auth'){await wallet.load(out.id);ws.acc=out;if(m.social)friends.join(ws)}tx(ws,out)
+   const out=await auth(m,ip,ws.acc);if(out.t==='auth'){await wallet.load(out.id);ws.acc=out;if(m.social)friends.join(ws)}tx(ws,out)
   }).catch(e=>{console.error(e);tx(ws,{t:'autherr',m:'تعذر الوصول إلى قاعدة الحسابات'})}).then(()=>{if(queue===job)queue=null})}catch(e){console.error(e)}});
  ws.on('close',()=>{friends.leave(ws);ws.room?.remove(ws)})});
 setInterval(()=>wss.clients.forEach(ws=>{if(!ws.alive)return ws.terminate();ws.alive=false;ws.ping()}),15000);

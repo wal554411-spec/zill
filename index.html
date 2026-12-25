@@ -1239,7 +1239,7 @@ function showLobby(L){
 <aside class="modes">${Object.entries(MODES).map(([k,v])=>`<button class="md${c.mode===k?' on':''}" style="--c:${v[3]}" data-k="mode" data-v="${k}" ${own?'':'disabled'}><i>${v[0]}</i><span><b>${v[1]}</b><small>${v[2]}</small></span></button>`).join('')}<button id="off">العب أوفلاين</button>${c.mode==='battle'?`<button data-k="team" data-v="${c.team?0:1}" ${own?'':'disabled'}>${c.team?'فريقان':'كل لاعب وحده'}</button>${c.team?`<button id="sw">فريقك ${me.tm?'أحمر':'أزرق'} — بدّل</button>`:''}`:''}<button id="tset">إعدادات الغرفة</button></aside>
 <main id="stage"><div class="dots"><small>تخصيص اللون</small>${COLORS.map((x,i)=>`<button class="dot${me.s===i?' sel':''}" data-c="${i}" style="background:${hex(i)}" ${lobby.some((p,j)=>p.s===i&&j!==L.me)?'disabled':''} aria-label="لون البدلة ${i+1}"></button>`).join('')}</div></main>
 <aside class="ps"><h3>اللاعبون ${lobby.length+bots}/${c.max}</h3><div class="list">
-${lobby.map((p,i)=>`<div class="pl" style="--c:${hex(p.s)}"><span>${c.mode==='battle'&&c.team?(p.tm?'[أحمر] ':'[أزرق] '):''}${i===L.owner?'':''}${esc(p.n)}</span>${i===L.owner?'':`<small class="${p.r?'ok':'no'}">${p.r?'جاهز':'ينتظر'}</small>`}${p.id&&prof.tok&&p.id!==prof.acc&&!SO.friends.some(f=>f.id===p.id)&&!SO.blocked.some(f=>f.id===p.id)?`<button data-fadd="${p.id}" aria-label="إضافة صديق">${sentReq.has(p.id)?'✓':'＋'}</button>`:''}${own&&i!==L.me?`<button data-kick="${i}" aria-label="طرد">✕</button>`:''}</div>`).join('')}${'<div class="pl">كمبيوتر</div>'.repeat(bots)}${'<button class="pl inv">＋ ادعُ صديقًا</button>'.repeat(empty)}</div>
+${lobby.map((p,i)=>`<div class="pl" style="--c:${hex(p.s)}"><span ${p.id?`data-pid="${p.id}"`:''}>${c.mode==='battle'&&c.team?(p.tm?'[أحمر] ':'[أزرق] '):''}${i===L.owner?'':''}${esc(p.n)}</span>${i===L.owner?'':`<small class="${p.r?'ok':'no'}">${p.r?'جاهز':'ينتظر'}</small>`}${p.id&&prof.tok&&p.id!==prof.acc&&!SO.friends.some(f=>f.id===p.id)&&!SO.blocked.some(f=>f.id===p.id)?`<button data-fadd="${p.id}" aria-label="إضافة صديق">${sentReq.has(p.id)?'✓':'＋'}</button>`:''}${own&&i!==L.me?`<button data-kick="${i}" aria-label="طرد">✕</button>`:''}</div>`).join('')}${'<div class="pl">كمبيوتر</div>'.repeat(bots)}${'<button class="pl inv">＋ ادعُ صديقًا</button>'.repeat(empty)}</div>
 ${own?`<button id="go" class="big">ابدأ<small>${ready}/${lobby.length} جاهز</small></button>`:`<button id="rdy" class="big${me.r?' is':''}" ${L.on?'disabled':''}>${L.on?'الجولة جارية':me.r?'✓ جاهز':'أنا جاهز'}</button>`}</aside>
 <footer${lbOpen.chat?' class="open"':''}><button id="tchat" aria-label="الدردشة"></button><div id="log"></div><div class="row">${['هيا نبدأ','انتظروني','جاهز؟'].map(t=>`<button data-q="${t}">${t}</button>`).join('')}<input id="ci" maxlength="100" placeholder="اكتب رسالة"><button id="cs">أرسل</button></div></footer>
 <section id="drw"${lbOpen.set?'':' hidden'}><button id="xset">إغلاق ✕</button>
@@ -1252,6 +1252,7 @@ ${c.mode==='battle'?opts('frags','إصابات الفوز',nums([10,15,25])):c.m
  const all=q=>$('ov').querySelectorAll(q),copy=b=>{navigator.clipboard?.writeText(L.code).catch(()=>{});say('رمز الغرفة: '+L.code,3)};
  all('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=b.dataset.v;send({t:'set',[k]:k==='mode'||k==='view'?v:k==='pub'?v==='true':+v})});
  all('[data-kick]').forEach(b=>b.onclick=()=>send({t:'kick',i:+b.dataset.kick}));
+ all('[data-pid]').forEach(b=>b.onclick=()=>profileScreen(b.dataset.pid));
  all('[data-fadd]').forEach(b=>b.onclick=()=>{if(sentReq.has(b.dataset.fadd))return;sentReq.add(b.dataset.fadd);b.textContent='✓';soSend('add',{id:b.dataset.fadd})});
  all('[data-c]').forEach(b=>b.onclick=()=>{prof.s=+b.dataset.c;save();send({t:'me',s:prof.s})});
  all('#code').forEach(b=>b.onclick=copy);
@@ -1281,18 +1282,21 @@ function soStart(){
  const w=so=new WebSocket(u);
  w.onmessage=e=>{if(so!==w||typeof e.data!=='string')return;let m;try{m=JSON.parse(e.data)}catch(x){return}
   if(m.t==='hello')w.send(JSON.stringify({t:'auth',mode:'tok',id:prof.acc,tok:prof.tok,social:1}));
-  else if(m.t==='auth')w.send(JSON.stringify({t:'so',op:'me'}));
+  else if(m.t==='auth'){w.send(JSON.stringify({t:'so',op:'me',ch:prof.ch}));w.send(JSON.stringify({t:'so',op:'av',ch:prof.ch|0}));if($('pf'))w.send(JSON.stringify({t:'so',op:'profile',id:pfId}))}
+  else if(m.t==='autherr'){if(m.code!=='tok')say(m.m,4)}
+  else if(m.t==='linked'){if(m.conflict)ask(`هذا الدخول مستخدم في حساب «${m.conflict}». ننقله إلى حسابك؟`,'انقله',()=>sendLink(lastAt,true));else{say('تم الربط ✓',4);if($('pf'))soSend('profile',{id:pfId})}}
   else if(m.t==='pong'){PING=Math.round(performance.now()-pingAt)}
   else if(m.t==='so'){if(m.coins!==undefined){prof.coins=m.coins;prof.own=m.own;if(!owns(prof.ch|0))prof.ch=0;keep();if($('ov').querySelector('.ff'))setTimeout(()=>{const shop=$('ov').querySelector('.ff h2').textContent==='المتجر',v=+$('skg').querySelector('.sel')?.dataset.v;if(shop&&v&&m.own.includes(v)){prof.ch=v;keep();if(hostConn)send({t:'me',ch:v});wardrobe(false,v)}else wardrobe(shop,shop?v:undefined)})}
    if(m.note)say(m.note,4);
    if(m.presence){const p=SO.friends.find(f=>f.id===m.presence.id);if(p)p.on=m.presence.on;lbFriends();if($('frs'))friendsScreen();return}
+   if(m.profile){SO.pf=m.profile;if($('pf')&&m.profile.id===pfId)renderPf();return}
    if(m.invite)return invited(m.invite);
    if(m.freq){ask(m.freq.n+' يريد صداقتك','قبول',()=>soSend('accept',{id:m.freq.id}),()=>soSend('reject',{id:m.freq.id}));return soSend('me')}
    if(m.joinreq)return ask(m.joinreq.n+' يطلب الانضمام إليك','قبول',()=>acceptJoin(m.joinreq.id));
    if(m.joinok){if(on)return;disconnect();return join(m.joinok.code)}
    if(m.found)SO.found=m.found;
    if(m.friends)Object.assign(SO,{av:m.av,fr:m.fr||0,bn:m.bn||0,friends:m.friends,reqs:m.reqs,blocked:m.blocked});
-   if($('frs'))friendsScreen();if($('prf'))profileScreen();;lbFriends();friendMenu();badge()}};
+   if($('frs'))friendsScreen();if($('pf'))renderPf();;lbFriends();friendMenu();badge()}};
  w.onclose=()=>{if(so!==w)return;so=null;SO.friends.forEach(f=>f.on=false);lbFriends();clearTimeout(soRetry);soRetry=setTimeout(soStart,5000)}}
 setInterval(()=>{if(so&&so.readyState===1){pingAt=performance.now();so.send('{"t":"ping"}')}else if(!ws)PING=null},3000);
 function soStop(){clearTimeout(soRetry);const w=so;so=null;w?.close();SO={av:0,fr:0,friends:[],reqs:[],blocked:[],found:null}}
@@ -1346,10 +1350,10 @@ function friendMenu(){
  const d=old||document.createElement('div');d.id='fm';
  d.innerHTML=`<div class="fmbox">${avatar(p.av,false,p.fr)}<b>${esc(p.n)}</b><small>${stText(p)} · ${p.id}</small>
  ${p.on?'<button data-a="inv">دعوة إلى فريقي</button>':''}${p.on&&p.st&&!p.st.game&&p.st.n<p.st.max?'<button data-a="join" class="ijoin">طلب الانضمام إليه</button>':''}
- <button data-a="copy">نسخ المعرّف</button><button data-a="remove">حذف من الأصدقاء</button><button data-a="block">حظر</button><button data-a="x">إغلاق</button></div>`;
+ <button data-a="view">عرض الملف</button><button data-a="copy">نسخ المعرّف</button><button data-a="remove">حذف من الأصدقاء</button><button data-a="block">حظر</button><button data-a="x">إغلاق</button></div>`;
  if(!old)document.body.append(d);
  d.onclick=e=>{const b=e.target.closest('button'),a=b?.dataset.a;if(e.target===d||a==='x'){fmId='';return d.remove()}
-  if(!a)return;if(a==='copy')return copyText(p.id);
+  if(!a)return;if(a==='copy')return copyText(p.id);if(a==='view'){fmId='';d.remove();return profileScreen(p.id)}
   if((a==='remove'||a==='block')&&!b.dataset.sure){b.dataset.sure=1;b.textContent='تأكيد؟';return}
   if(a==='inv')invite(p.id);else soSend(a==='join'?'joinreq':a,{id:p.id});fmId='';d.remove()}}
 function invite(id){
@@ -1372,16 +1376,51 @@ function wardrobe(shop,sel){
  let sure=false;if($('buy'))$('buy').onclick=()=>{if(!sure){sure=true;$('buy').textContent='اضغط مرة أخرى للتأكيد';return}
   if(owns(cur)||prof.coins<PRICE)return;soSend('buy',{i:cur})}}
 // الملف الشخصي: الشعار والإطار والبنر
-function profileScreen(){
+// ===== الملف الشخصي =====
+let pfId='',ptab='info',linkMode=false,lastAt='';
+const pfBack=()=>hostConn&&lastL?.code&&lobby.length?showLobby(lastL):menu();
+function profileScreen(id){
  if(!prof.tok)return loginScreen(true,'أنشئ حسابًا ليكون لك ملف شخصي');
- soStart();
- const pick=(on,k,v,inner)=>`<button class="pick${on?' sel':''}" data-w="${k}" data-v="${v}">${inner}</button>`;
- const body={av:AVS.map((a,i)=>pick(SO.av===i,'av',i,avatar(i))),fr:[0,1,2,3,4].map(i=>pick(SO.fr===i,'fr',i,avatar(SO.av,false,i))),bn:BNS.map((b,i)=>pick((SO.bn|0)===i,'bn',i,`<i class="bnr" style="background:${b}"></i>`))}[wtab].join('');
- panel('ملفي الشخصي',`<div class="card friends" id="prf"><div class="fr" style="background:${BNS[SO.bn|0]}">${avatar(SO.av,true,SO.fr)}<span><b>${esc(prof.n)}</b><small>ID ${prof.acc}</small></span><button id="cid">نسخ</button></div>
-<div class="row">${[['av','الشعار'],['fr','الإطار'],['bn','البنر']].map(([k,t])=>`<button class="opt${wtab===k?' sel':''}" data-tab="${k}">${t}</button>`).join('')}</div><div class="row">${body}</div></div>`);
- $('cid').onclick=()=>copyText(prof.acc);
- $('ov').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{wtab=b.dataset.tab;profileScreen()});
- $('ov').querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>soSend('av',{[b.dataset.w]:+b.dataset.v}))}
+ pfId=id||prof.acc;ptab='info';SO.pf=null;soStart();renderPf();if(so?.readyState===1)soSend('profile',{id:pfId})}
+function renderPf(){
+ const self=pfId===prof.acc,d=SO.pf?.id===pfId?SO.pf:self?{id:pfId,n:prof.n,av:SO.av,fr:SO.fr,bn:SO.bn|0,ch:prof.ch}:null;
+ if(!d)return screen(`<div class="pf" id="pf"><header><button id="pback">❮ رجوع</button><h2>جارٍ تحميل الملف…</h2></header></div>`),$('pback').onclick=pfBack;
+ const m=d.m||0,w=d.w||0,xp=m*10+w*20,lv=Math.floor(Math.sqrt(xp/50))+1,lo=50*(lv-1)**2,hi=50*lv**2;
+ const stat=(v,t)=>`<div class="st"><b>${v}</b><small>${t}</small></div>`;
+ let body;
+ if(ptab==='look'){
+  const pick=(on,k,v,inner)=>`<button class="pick${on?' sel':''}" data-w="${k}" data-v="${v}">${inner}</button>`;
+  body=`<h3>الشعار</h3><div class="row">${AVS.map((x,i)=>pick((SO.av|0)===i,'av',i,avatar(i))).join('')}</div><h3>الإطار</h3><div class="row">${[0,1,2,3,4].map(i=>pick((SO.fr|0)===i,'fr',i,avatar(SO.av,false,i))).join('')}</div><h3>البنر</h3><div class="row">${BNS.map((x,i)=>pick((SO.bn|0)===i,'bn',i,`<i class="bnr" style="background:${x}"></i>`)).join('')}</div>`}
+ else if(ptab==='acc'){const l=d.links||{};
+  body=`<div class="lk"><span>غوغل</span>${l.g?'<em>مربوط ✓</em>':'<button data-link="google">ربط</button>'}</div>
+<div class="lk"><span>فيسبوك</span><button data-link="facebook">ربط</button></div>
+<div class="lk"><span>الاسم وكلمة المرور</span>${l.pw?'<em>مضبوطة ✓</em>':'<button id="spw">تعيين</button>'}</div>
+${l.pw?'':'<input id="npw" type="password" maxlength="64" placeholder="كلمة مرور جديدة (6 على الأقل)">'}
+<button id="out">تسجيل الخروج</button>`}
+ else body=`<div class="lvl"><b>المستوى ${lv}</b><i><u style="width:${Math.round((xp-lo)/(hi-lo)*100)}%"></u></i><small>${xp-lo} / ${hi-lo} خبرة</small></div>
+<div class="sts">${stat(m,'المباريات')}${stat(w,'الانتصارات')}${stat(m?Math.round(w/m*100)+'%':'—','نسبة الفوز')}</div><small>تُحتسب المباريات أونلاين التي تتجاوز دقيقة مع لاعب آخر</small>
+${self?'':`<div class="row">${d.friend?'<em>صديقك ✓</em>':'<button data-act="add">＋ إضافة صديق</button>'}<button data-act="block">حظر</button></div>`}`;
+ const tabs=self?[['info','المعلومات'],['look','المظهر'],['acc','الحساب']]:[['info','المعلومات']];
+ const top=$('pbody')?.scrollTop||0;
+ screen(`<div class="pf" id="pf"><header><button id="pback">❮ رجوع</button><h2>${self?'ملفي الشخصي':'ملف اللاعب'}</h2></header>
+<main id="pstage"><button id="like" class="${d.liked?'on':''}" ${self?'disabled':''}>♥ <b>${d.likes||0}</b></button></main>
+<section><div class="pcard" style="background:${BNS[d.bn|0]}">${avatar(d.av,true,d.fr)}<span><b>${esc(d.n)}</b><small>ID ${d.id}</small>${self?'':`<small>${stText(d)}</small>`}</span><button id="cid">نسخ</button></div>
+<nav>${tabs.map(([k,t])=>`<button class="${ptab===k?'on':''}" data-pt="${k}">${t}</button>`).join('')}</nav><div id="pbody">${body}</div></section></div>`);
+ if(!LB)lbStage();$('pstage').prepend(LB.cv);lbFill([{s:prof.s,ch:d.ch|0}],0,'#5fd4ff');
+ let px=null;LB.cv.onpointerdown=e=>px=e.clientX;LB.cv.onpointermove=e=>{if(px!==null){LB.turn+=(e.clientX-px)*.012;px=e.clientX}};LB.cv.onpointerup=LB.cv.onpointercancel=LB.cv.onpointerleave=()=>px=null;
+ $('pbody').scrollTop=top;
+ const all=q=>$('ov').querySelectorAll(q);
+ $('pback').onclick=pfBack;$('cid').onclick=()=>copyText(d.id);$('like').onclick=()=>soSend('like',{id:pfId});
+ all('[data-pt]').forEach(b=>b.onclick=()=>{ptab=b.dataset.pt;renderPf()});
+ all('[data-w]').forEach(b=>b.onclick=()=>{const k=b.dataset.w,v=+b.dataset.v;SO[k]=v;if(SO.pf)SO.pf[k]=v;renderPf();soSend('av',{[k]:v})});
+ all('[data-act]').forEach(b=>b.onclick=()=>{const a=b.dataset.act;if(a==='block'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='تأكيد الحظر؟';return}soSend(a,{id:pfId});if(a==='block')pfBack();else b.textContent='أُرسل ✓'});
+ all('[data-link]').forEach(b=>b.onclick=()=>{linkMode=true;social(b.dataset.link,t=>say(t,3))});
+ if($('spw'))$('spw').onclick=()=>{const p=$('npw').value;if(p.length<6)return say('كلمة المرور 6 أحرف على الأقل',3);if(so?.readyState===1)so.send(JSON.stringify({t:'auth',mode:'setpw',p}));else say('⏳ لم يتصل السيرفر بعد',3)};
+ if($('out'))$('out').onclick=()=>{soStop();delete prof.tok;delete prof.acc;save();loginScreen(false)}}
+function sendLink(at,force,n=0){
+ lastAt=at;linkMode=false;soStart();
+ if(so?.readyState===1&&n>0||so?.readyState===1&&force)return so.send(JSON.stringify({t:'auth',mode:'link',at,force}));
+ if(n<12)setTimeout(()=>sendLink(at,force,n+1),700);else say('تعذر الربط، حاول مجددًا',4)}
 function friendsScreen(){
  if(!prof.tok)return loginScreen(true,'أنشئ حسابًا لتضيف الأصدقاء');
  soStart();
@@ -1413,7 +1452,7 @@ async function googleNative(msg){
   const a=await S.login({provider:'google',options:{style:'standard'}});
   const r=await fetch(SBURL+'/auth/v1/token?grant_type=id_token',{method:'POST',headers:{apikey:SBKEY,'Content-Type':'application/json'},body:JSON.stringify({provider:'google',id_token:a.result.idToken})});
   const j=await r.json();if(!j.access_token)return msg('Supabase: '+(j.msg||j.error_description||r.status));
-  logging=true;msg('⏳ جارٍ الاتصال…');
+  if(linkMode)return sendLink(j.access_token);logging=true;msg('⏳ جارٍ الاتصال…');
   const go=()=>send({t:'auth',mode:'sb',at:j.access_token});hostConn?go():connect(go);
  }catch(e){msg('فشل الدخول: '+(e?.message||e))}
 }
@@ -1435,11 +1474,12 @@ window.Capacitor?.Plugins?.App?.addListener('appUrlOpen',async({url})=>{
  try{
   const r=await fetch(SBURL+'/auth/v1/token?grant_type=pkce',{method:'POST',headers:{apikey:SBKEY,'Content-Type':'application/json'},body:JSON.stringify({auth_code:code,code_verifier:v})});
   const j=await r.json();if(!j.access_token)return socialMsg('رفض Supabase الدخول، حاول مجددًا');
-  localStorage.removeItem('zill_pkce');logging=true;socialMsg('⏳ جارٍ الاتصال…');
+  localStorage.removeItem('zill_pkce');if(linkMode)return sendLink(j.access_token);logging=true;socialMsg('⏳ جارٍ الاتصال…');
   const go=()=>send({t:'auth',mode:'sb',at:j.access_token});hostConn?go():connect(go);
  }catch(e){socialMsg('تعذر الاتصال')}
 });
 function loginScreen(isNew=true,note=''){
+ linkMode=false;
  disconnect();mb.style.display='none';logging=true;
  screen(`<p id="st">${esc(note)}</p>`);const mark=$('st');
  uiHtml('login').then(h=>{if(!mark.isConnected)return;if(!h)return loginCard(isNew,note);
@@ -2000,12 +2040,12 @@ function intro(mode,ms){endIntro();return uiHtml(mode).then(h=>new Promise(ok=>{
 function beginSolo(m){intro(soloMode,2800).then(()=>{begin(m);endIntro()})}
 // خلفية اللوبي والخزانة: إطار واحد ثابت خلف القوائم، ويُزال داخل الجولة ليوفر الأداء
 let bgBusy=false;
-setInterval(()=>{const o=$('ov'),want=!o.classList.contains('hid')&&!!o.querySelector('.lb,.wd'),f=$('lbbg');
+setInterval(()=>{const o=$('ov'),want=!o.classList.contains('hid')&&!!o.querySelector('.lb,.wd,.pf'),f=$('lbbg');
  if(want&&!f&&!bgBusy){bgBusy=true;uiHtml('lobby').then(h=>{bgBusy=false;if(h&&!$('lbbg'))o.before(uiFrame(h,'lbbg'))})}else if(!want&&f)f.remove()},150);
 document.head.insertAdjacentHTML('beforeend',`<style>
 .uif{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;color-scheme:normal}#intro{z-index:150}#lbn{z-index:160!important;background:#0004!important}
 #lbbg{pointer-events:none;z-index:0}#boot .uif{background:#000}
-#ov:has(.lb),#ov:has(.wd){background:transparent!important;backdrop-filter:none!important}
+#ov:has(.lb),#ov:has(.wd),#ov:has(.pf){background:transparent!important;backdrop-filter:none!important}
 #authf{z-index:40;background:#05080b}
 </style>`);
 ;document.head.insertAdjacentHTML('beforeend',`<style>
@@ -2021,6 +2061,21 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .pl [data-fadd]{padding:1px 9px;border-color:#4ade80}
 </style>`);
 ;document.head.insertAdjacentHTML('beforeend','<style>.ff{grid-template-rows:auto minmax(0,1fr)!important}#skg{touch-action:pan-y!important;grid-auto-rows:max-content;overscroll-behavior:contain;padding-bottom:40px;-webkit-overflow-scrolling:touch}#skg *{touch-action:pan-y!important}</style>');
+;document.head.insertAdjacentHTML('beforeend',`<style>
+.pf{position:fixed;inset:0;direction:ltr;text-align:center;display:grid;grid-template:auto minmax(0,1fr)/1fr minmax(280px,56%);grid-template-areas:"top top" "stage info";gap:8px;padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left))}
+.pf>*{direction:rtl}.pf header{grid-area:top;display:flex;gap:12px;align-items:center;direction:ltr;border-bottom:2px solid #5fd4ff77}.pf header h2{margin:0;font-size:17px}
+#pstage{grid-area:stage;position:relative;min-height:0;min-width:0}
+#like{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);z-index:2;font-size:18px;padding:5px 18px;opacity:1}#like.on{background:#e5484d;border-color:#ffb0a0}
+.pf section{grid-area:info;display:flex;flex-direction:column;gap:6px;min-height:0}
+.pcard{display:flex;align-items:center;gap:14px;padding:8px 14px;border:1px solid #5fd4ff88;border-radius:10px;flex:none}.pcard span{flex:1;text-align:start}.pcard b{display:block;font-size:19px}.pcard small{display:block;opacity:.8}
+.pcard .av2.big2{width:62px;height:62px}
+.pf nav{display:flex;gap:6px;flex:none}.pf nav button{flex:1;padding:6px}.pf nav .on{background:linear-gradient(180deg,#ffc45a,#e8890c);color:#14100a}
+#pbody{flex:1;min-height:0;overflow:auto;touch-action:pan-y;background:#07111fe6;border:1px solid #5fd4ff55;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}#pbody *{touch-action:pan-y}#pbody>*{flex:none}#pbody h3{margin:0;font-size:13px}
+.lvl i{display:block;height:6px;background:#ffffff22;border-radius:3px;margin:5px 0}.lvl u{display:block;height:100%;background:#ffb02e;border-radius:3px}
+.sts{display:flex;gap:6px}.st{flex:1;background:#102742;border:1px solid #5fd4ff44;border-radius:8px;padding:8px;text-align:center}.st b{display:block;font-size:20px}
+.lk{display:flex;justify-content:space-between;align-items:center;background:#102742;border-radius:8px;padding:7px 10px}.lk em{color:#4ade80;font-style:normal}
+.pl [data-pid]{cursor:pointer;text-decoration:underline dotted}
+</style>`);
 </script>
 <script>BOOT.ready.then(()=>{BOOT.p(30);const s=document.createElement('script');s.textContent=document.getElementById('main').textContent;document.body.append(s)})</script>
 </body>

@@ -1,0 +1,9 @@
+0f38989 keystore path
+38df0a4 fixed signing key
+1270068 fix browser version
+9ea49cd native google login
+77fb232 google facebook login
+?? version.txt
+?? zill_auth.js
+?? zill_fix.js
+?? zill_native.js

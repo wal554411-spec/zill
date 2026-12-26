@@ -1,0 +1,9 @@
+
+body.menu #btns>*{opacity:0!important;pointer-events:none!important}
+.lb .dots{display:none!important}
+#flt{width:100%;min-width:0;padding:6px 0!important;font-size:12px!important;white-space:nowrap;overflow:hidden}
+#opt{min-width:44px;min-height:40px;border-radius:12px}
+#ov .card,#ov .me{background:#07182ce6;border:1px solid #3c8fb566;border-radius:14px;box-shadow:0 8px 30px #000a,inset 0 0 24px #1a5a8033}
+#ov .card h2,#ov .card h3{color:#fff;border-bottom:1px solid #3c8fb555;padding-bottom:6px}
+#ov .card button:not(.main):not(.red):not(.sel):not(.dot):not(#opt),#ov .me button:not(.main){background:linear-gradient(180deg,#12395ccc,#0a1f36cc);border:1px solid #3c8fb5aa;border-radius:10px;color:#eaf6ff}
+#ov input,#ov select{background:#04101fcc;border:1px solid #3c8fb588;border-radius:10px;color:#fff}

@@ -4,7 +4,7 @@ const GUNS=[
  {id:'knife',n:'سكين',dmg:35,rate:.45,range:2.3,mag:0,reload:0,spread:0,auto:false},
  {id:'pistol',n:'مسدس',dmg:22,rate:.26,range:40,mag:12,reload:1.3,spread:.012,auto:false},
  {id:'pdw',n:'MP5',dmg:13,rate:.085,range:35,mag:30,reload:1.7,spread:.04,auto:true},
- {id:'carbine',n:'كاربين',dmg:19,rate:.13,range:55,mag:30,reload:2,spread:.018,auto:true},
+ {id:'carbine',n:'M4',dmg:19,rate:.13,range:55,mag:30,reload:2,spread:.018,auto:true},
  {id:'dmr',n:'قنّاصة',dmg:55,rate:.75,range:70,mag:8,reload:2.4,spread:.002,auto:false},
  {id:'lmg',n:'AK-47',dmg:22,rate:.12,range:55,mag:30,reload:2.4,spread:.03,auto:true},
  {id:'shotgun',n:'شوزن',dmg:70,rate:.9,range:14,mag:6,reload:2.8,spread:.05,auto:false},

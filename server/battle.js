@@ -8,7 +8,7 @@ const GUNS=[
  {id:'dmr',n:'قنّاصة',dmg:55,rate:.75,range:70,mag:8,reload:2.4,spread:.002,auto:false},
  {id:'lmg',n:'AK-47',dmg:22,rate:.12,range:55,mag:30,reload:2.4,spread:.03,auto:true},
  {id:'shotgun',n:'شوزن',dmg:70,rate:.9,range:14,mag:6,reload:2.8,spread:.05,auto:false},
- {id:'ar',n:'بندقية هجومية',dmg:18,rate:.1,range:50,mag:30,reload:2.1,spread:.024,auto:true}];
+ {id:'ar',n:'SCAR',dmg:18,rate:.1,range:50,mag:30,reload:2.1,spread:.024,auto:true}];
 const gunOf=i=>GUNS[i]||GUNS[0];
 function battleSpawn(p,ps,env){
  let best=null,bv=-1;

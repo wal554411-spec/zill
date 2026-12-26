@@ -84,7 +84,7 @@ class Room{
   if(c.mode==='hunt')Object.assign(this.imp,c.map?L2(51,22):P(576,592));
   this.held=null;clearTimeout(this.closeT);
   this.all(this.startMsg={t:'start',r,imp,map:c.map,mode:c.mode,view:c.view,kc:c.kc,dur:c.dur,tasks:c.tasks,frags:c.frags});
-  if(c.mode==='battle'){this.tl=300;this.ps.forEach(p=>{p.alive=false;p.w=p.h?3:[1,2,3,6,7][R()*5|0]});this.ps.forEach(p=>battleSpawn(p,this.ps,this.env()))}
+  if(c.mode==='battle'){this.tl=300;this.ps.forEach(p=>{p.alive=false;p.w=p.h?3:[1,2,3,6,7,8][R()*6|0]});this.ps.forEach(p=>battleSpawn(p,this.ps,this.env()))}
   this.timer=setInterval(()=>{try{this.tick()}catch(e){console.error(e)}},50)}
  env(){return{rooms:ROOMS,mid,pushOut,dist,los:(a,b)=>!(b.safe>Date.now())&&los(a,b),path,now:()=>Date.now()/1000,emit:m=>{if(m.t==='spawn'&&this.ps[m.i])this.ps[m.i].safe=Date.now()+3000;this.all(m)}}}
  seats(){setMap(this.cfg.map);const c=mid(ROOMS[0]);this.ps.forEach((p,i)=>{p.x=c.x+Math.cos(i*1.047)*3.2;p.z=c.z+Math.sin(i*1.047)*3.2;p.path=[];p.wait=1+R()*2})}
@@ -192,7 +192,7 @@ class Room{
   this.clients.forEach(c=>{if(!dead||c.p&&!c.p.alive)tx(c,msg)})}
  game(ws,m){
   const p=ws.p;if(!this.on||!p)return;
-  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(82,Math.max(0,x));p.z=Math.min(182,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0));if(Number.isInteger(m.w)&&m.w>=0&&m.w<8)p.w=m.w;p.c=!!m.c}return}
+  if(m.t==='pos'){const x=+m.x,z=+m.z;if(p.alive&&!this.meet&&Number.isFinite(x+z)){p.x=Math.min(82,Math.max(0,x));p.z=Math.min(182,Math.max(0,z));p.ry=+m.r||0;p.y=Math.min(1,Math.max(0,+m.y||0));if(Number.isInteger(m.w)&&m.w>=0&&m.w<9)p.w=m.w;p.c=!!m.c}return}
   if(this.mode==='battle'){if(m.t==='fire'){p.safe=0;setMap(this.cfg.map);battleFire(this.ps,p,+m.w,+m.v,!!m.h,this.env())}return}
   if(this.meet){if(m.t==='vote'&&p.alive&&!(p.i in this.votes)){const v=+m.v;if(v!==-1&&!this.ps[v]?.alive)return;this.votes[p.i]=v;this.allVoted()}return}
   const o=this.ps[m.t==='kill'?m.v:m.b];

@@ -629,7 +629,7 @@ function loop(now){
   lx=me.alive?me.x-Math.sin(ry)*.3:cam.position.x,lz=me.alive?me.z-Math.cos(ry)*.3:cam.position.z,ly=(me.alive?1.35+jy:cam.position.y)+hgt(lx,lz);
   for(const l of [torch,...wings]){const s=l.userData.x||0;l.position.set(lx,ly,lz);l.target.position.set(lx+fx+Math.cos(ry)*s,ly+fy,lz+fz-Math.sin(ry)*s)}}
  // عدسة أضيق للمنظور الثالث، وتتسع قليلاً مع الركض
- {const want=battle()&&aiming?(gunI===4?20:gunI===1?50:42):(cam.aspect<1?84:firstP()?70:62)+(Math.hypot(joy.x,joy.y)>.5?5:0),f=cam.fov+(want-cam.fov)*(1-Math.exp(-dt*5));
+ {const want=battle()&&aiming?(gunI===4?20:gunI===1||gunI===8?50:42):(cam.aspect<1?84:firstP()?70:62)+(Math.hypot(joy.x,joy.y)>.5?5:0),f=cam.fov+(want-cam.fov)*(1-Math.exp(-dt*5));
   if(Math.abs(f-cam.fov)>.01){cam.fov=f;cam.updateProjectionMatrix()}}
  for(const o of decor)o.visible=Math.abs(o.position.x-me.x)<30&&Math.abs(o.position.z-me.z)<30;
  clawsTick(dt);if(battle())battleFrame(dt);doorTick(dt);tags();minimap();
@@ -637,7 +637,7 @@ function loop(now){
  if(battle())battleRender();
 }
 requestAnimationFrame(loop);
-const SND={"s_pistol":ZA.a100,"s_pdw":ZA.a101,"s_carbine":ZA.a102,"s_lmg":ZA.a103,"s_ar":ZA.a104,"s_dmr":ZA.a105,"s_shotgun":ZA.a106,"c_shotgun":ZA.a107,"c_dmr":ZA.a108,"r_pistol":ZA.a109,"r_pdw":ZA.a110,"r_carbine":ZA.a111,"r_lmg":ZA.a112,"r_ar":ZA.a113,"r_dmr":ZA.a114,"r_shotgun":ZA.a115,"s_knife":ZA.a116,"steps-stone": ZA.a117, "wind": ZA.a118, "power-down": ZA.a119, "energy-charge": ZA.a120, "body-fall": ZA.a121, "punch": ZA.a122, "ice": ZA.a123, "alarm": ZA.a124, "door-sliding": ZA.a125, "click": ZA.a126, "confirm": ZA.a127, "message": ZA.a128, "victory": ZA.a129, "game-over": ZA.a130};
+const SND={"s_deagle":ZA.a100,"s_pistol":ZA.a100,"s_pdw":ZA.a101,"s_carbine":ZA.a102,"s_lmg":ZA.a103,"s_ar":ZA.a104,"s_dmr":ZA.a105,"s_shotgun":ZA.a106,"c_shotgun":ZA.a107,"c_dmr":ZA.a108,"r_deagle":ZA.a109,"r_pistol":ZA.a109,"r_pdw":ZA.a110,"r_carbine":ZA.a111,"r_lmg":ZA.a112,"r_ar":ZA.a113,"r_dmr":ZA.a114,"r_shotgun":ZA.a115,"s_knife":ZA.a116,"steps-stone": ZA.a117, "wind": ZA.a118, "power-down": ZA.a119, "energy-charge": ZA.a120, "body-fall": ZA.a121, "punch": ZA.a122, "ice": ZA.a123, "alarm": ZA.a124, "door-sliding": ZA.a125, "click": ZA.a126, "confirm": ZA.a127, "message": ZA.a128, "victory": ZA.a129, "game-over": ZA.a130};
 // ===== الصوت =====
 let AC,MG;const BUF={},loops={};
 function audio(){if(AC)return AC.resume();AC=new(window.AudioContext||webkitAudioContext)();MG=AC.createGain();MG.gain.value=prof.vol??1;MG.connect(AC.destination);
@@ -1337,7 +1337,7 @@ mb.onclick=async()=>{
  audio();
  if(!mic){try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});capture()}catch(e){mic=null;say('تعذر فتح المايكروفون: '+e.name,4);return}}
  micOn=!micOn;label()};
-const WEAPON_GLB={knife:ZA.m_knife,pistol:ZA.m_pistol,pdw:ZA.m_pdw,carbine:ZA.m_carbine,dmr:ZA.m_dmr,lmg:ZA.m_lmg,shotgun:ZA.m_shotgun,ar:ZA.m_ar};
+const WEAPON_GLB={knife:ZA.m_knife,pistol:ZA.m_pistol,pdw:ZA.m_pdw,carbine:ZA.m_carbine,dmr:ZA.m_dmr,lmg:ZA.m_lmg,shotgun:ZA.m_shotgun,ar:ZA.m_ar,deagle:ZA.m_deagle};
 const ARMS_GLB=ZA.m_arms;
 //<battle>
 // ===== منطق القتال: نسخة واحدة تستعملها اللعبة والسيرفر (check.js يتأكد من تطابقهما) =====
@@ -1349,7 +1349,8 @@ const GUNS=[
  {id:'dmr',n:'قنّاصة',dmg:55,rate:.75,range:70,mag:8,reload:2.4,spread:.002,auto:false},
  {id:'lmg',n:'AK-47',dmg:22,rate:.12,range:55,mag:30,reload:2.4,spread:.03,auto:true},
  {id:'shotgun',n:'شوزن',dmg:70,rate:.9,range:14,mag:6,reload:2.8,spread:.05,auto:false},
- {id:'ar',n:'SCAR',dmg:18,rate:.1,range:50,mag:30,reload:2.1,spread:.024,auto:true}];
+ {id:'ar',n:'SCAR',dmg:18,rate:.1,range:50,mag:30,reload:2.1,spread:.024,auto:true},
+ {id:'deagle',n:'Desert Eagle',dmg:45,rate:.42,range:45,mag:7,reload:1.8,spread:.016,auto:false}];
 const gunOf=i=>GUNS[i]||GUNS[0];
 function battleSpawn(p,ps,env){
  let best=null,bv=-1;
@@ -1389,7 +1390,7 @@ function battleTick(ps,dt,goal,left,env){
 //</battle>
 // ===== الأيدي والأسلحة: منظور الشخص الأول =====
 // لكل سلاح: ملف النموذج، ونقطة قبضة اليمنى، ونقطة اليسرى، وارتفاع المنظار، وموضع القبضة أمام العين، والفوهة، والملحقات
-const RIG={"knife": {"m": "knife", "yaw": 0, "len": 0.34, "g": [0.18, 0.5], "grip": [0, 0, 0], "fore": [0, 0.0, 0.0], "sight": 0.0, "hold": [-0.17, 1.5, 0.36], "muzzle": [0, 0.0, 0.279]}, "pistol": {"m": "pistol", "yaw": 0, "len": 0.25, "g": [0.22, 0.35], "grip": [0, 0, 0], "fore": [0, -0.009, 0.02], "sight": 0.124, "hold": [-0.095, 1.55, 0.42], "muzzle": [0, 0.089, 0.195]}, "pdw": {"m": "pdw", "yaw": 0, "len": 0.704, "g": [0.218, 0.47], "grip": [0, 0, 0], "fore": [0, 0.1, 0.33], "sight": 0.18, "hold": [-0.11, 1.5, 0.24], "muzzle": [0, 0.117, 0.55]}, "carbine": {"m": "carbine", "yaw": 1, "len": 0.86, "g": [0.31, 0.37], "grip": [0, 0, 0], "fore": [0, 0.109, 0.327], "sight": 0.16, "hold": [-0.11, 1.5, 0.28], "muzzle": [0, 0.119, 0.593]}, "dmr": {"m": "dmr", "yaw": 0, "len": 1.192, "g": [0.290, 0.252], "grip": [0, 0, 0], "fore": [0, 0.038, 0.37], "sight": 0.145, "hold": [-0.11, 1.5, 0.28], "muzzle": [0, 0.089, 0.896]}, "lmg": {"m": "lmg", "yaw": 0, "len": 0.88, "g": [0.32, 0.53], "grip": [0, 0, 0], "fore": [0, 0.04, 0.3], "sight": 0.11, "hold": [-0.11, 1.5, 0.26], "muzzle": [0, 0.07, 0.6]}, "shotgun": {"m": "shotgun", "yaw": 0, "len": 1.0, "g": [0.32, 0.45], "grip": [0, 0, 0], "fore": [0, 0.042, 0.42], "sight": 0.085, "hold": [-0.11, 1.5, 0.28], "muzzle": [0, 0.068, 0.68]}, "ar": {"m": "ar", "yaw": 0, "len": 0.958, "g": [0.3, 0.26], "grip": [0, 0, 0], "fore": [0, 0.07, 0.33], "sight": 0.195, "hold": [-0.11, 1.5, 0.2], "muzzle": [0, 0.107, 0.67]}};
+const RIG={"deagle": {"m": "deagle", "yaw": 0, "len": 0.287, "g": [0.215, 0.435], "grip": [0, 0, 0], "fore": [0, 0, 0], "sight": 0.08, "hold": [-0.095, 1.55, 0.42], "muzzle": [0, 0.01, 0.23]}, "knife": {"m": "knife", "yaw": 0, "len": 0.34, "g": [0.18, 0.5], "grip": [0, 0, 0], "fore": [0, 0.0, 0.0], "sight": 0.0, "hold": [-0.17, 1.5, 0.36], "muzzle": [0, 0.0, 0.279]}, "pistol": {"m": "pistol", "yaw": 0, "len": 0.25, "g": [0.22, 0.35], "grip": [0, 0, 0], "fore": [0, -0.009, 0.02], "sight": 0.124, "hold": [-0.095, 1.55, 0.42], "muzzle": [0, 0.089, 0.195]}, "pdw": {"m": "pdw", "yaw": 0, "len": 0.704, "g": [0.218, 0.47], "grip": [0, 0, 0], "fore": [0, 0.1, 0.33], "sight": 0.18, "hold": [-0.11, 1.5, 0.24], "muzzle": [0, 0.117, 0.55]}, "carbine": {"m": "carbine", "yaw": 1, "len": 0.86, "g": [0.31, 0.37], "grip": [0, 0, 0], "fore": [0, 0.109, 0.327], "sight": 0.16, "hold": [-0.11, 1.5, 0.28], "muzzle": [0, 0.119, 0.593]}, "dmr": {"m": "dmr", "yaw": 0, "len": 1.192, "g": [0.290, 0.252], "grip": [0, 0, 0], "fore": [0, 0.038, 0.37], "sight": 0.145, "hold": [-0.11, 1.5, 0.28], "muzzle": [0, 0.089, 0.896]}, "lmg": {"m": "lmg", "yaw": 0, "len": 0.88, "g": [0.32, 0.53], "grip": [0, 0, 0], "fore": [0, 0.04, 0.3], "sight": 0.11, "hold": [-0.11, 1.5, 0.26], "muzzle": [0, 0.07, 0.6]}, "shotgun": {"m": "shotgun", "yaw": 0, "len": 1.0, "g": [0.32, 0.45], "grip": [0, 0, 0], "fore": [0, 0.042, 0.42], "sight": 0.085, "hold": [-0.11, 1.5, 0.28], "muzzle": [0, 0.068, 0.68]}, "ar": {"m": "ar", "yaw": 0, "len": 0.958, "g": [0.3, 0.26], "grip": [0, 0, 0], "fore": [0, 0.07, 0.33], "sight": 0.195, "hold": [-0.11, 1.5, 0.2], "muzzle": [0, 0.107, 0.67]}};
 // توحيد اتجاه وحجم كل موديل ووضع نقطة القبضة في الأصل
 function fitGun(k,s){
  const r=RIG[k],o=new THREE.Group(),inner=new THREE.Group();inner.add(s);
@@ -1401,8 +1402,8 @@ function fitGun(k,s){
  let low=1,top=-1,max=-1,my=0,mn=0;const pts=[],p=new THREE.Vector3();
  o.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position;for(let i=0;i<a.count;i++){p.fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld);pts.push(p.x,p.y,p.z);max=Math.max(max,p.z);top=Math.max(top,p.y)}});
  for(let i=0;i<pts.length;i+=3){if(Math.abs(pts[i+2]-r.fore[2])<.04)low=Math.min(low,pts[i+1]);if(pts[i+2]>max-.02){my+=pts[i+1];mn++}}
- if(k==='knife'||k==='pistol')r.fore=[0,0,0];else if(low<1)r.fore[1]=Math.max(0,Math.min(.14,low+.02));
- r.muzzle=[0,my/mn,max];r.sight=k==='pdw'?top-.022:k==='ar'?top-.0435:k==='lmg'?top-.01:top;return o}
+ if(k==='knife'||k==='pistol'||k==='deagle')r.fore=[0,0,0];else if(low<1)r.fore[1]=Math.max(0,Math.min(.14,low+.02));
+ r.muzzle=[0,my/mn,max];r.sight=k==='pdw'?top-.022:k==='ar'?top-.0435:k==='lmg'?top-.01:k==='deagle'?top-.007:top;return o}
 // تخفيف الموديلات الثقيلة (القناصة) حتى لا يتقطع الهاتف
 function lighten(geo){
  const I=geo.index;if(!I||I.count<90000)return;geo.computeBoundingBox();
@@ -1490,7 +1491,7 @@ function loadBattle(){
   g.scene.traverse(o=>{if(!o.isMesh)return;const P=o.geometry.attributes.position;
    if(P.normalized){const A=P.isInterleavedBufferAttribute?P.data.array:P.array,d={Int8Array:127,Uint8Array:255,Int16Array:32767,Uint16Array:65535}[A.constructor.name],f=new Float32Array(P.count*3);
     for(let i=0;i<P.count;i++)f.set([P.getX(i)/d,P.getY(i)/d,P.getZ(i)/d],i*3);o.geometry.setAttribute('position',new THREE.BufferAttribute(f,3))}
-   if(k!=='shotgun'&&k!=='pdw'&&k!=='ar'&&k!=='lmg')lighten(o.geometry);const m=o.material,c=m.map?new THREE.Color(1,1,1):GUNCOL[k]?new THREE.Color(GUNCOL[k]):m.color.clone().convertLinearToSRGB();
+   if(k!=='shotgun'&&k!=='pdw'&&k!=='ar'&&k!=='lmg'&&k!=='deagle')lighten(o.geometry);const m=o.material,c=m.map?new THREE.Color(1,1,1):GUNCOL[k]?new THREE.Color(GUNCOL[k]):m.color.clone().convertLinearToSRGB();
    if(m.map)m.map.encoding=THREE.LinearEncoding;const n=(o.name+' '+(o.parent&&o.parent.name)).toLowerCase(),wood=!m.map&&(k==='lmg'&&n.includes('stock'));
    o.material=new THREE.MeshPhongMaterial({color:wood?new THREE.Color(0x6b4426):c,map:m.map,vertexColors:!!o.geometry.attributes.color,emissive:0x0e0e0e,specular:wood?0x221a10:k==='pdw'?0x8a929e:0x555a66,shininess:wood?12:k==='pdw'?55:38,side:THREE.DoubleSide})});
   KIT[k]=fitGun(k,g.scene)}))).then(()=>glb(ARMS_GLB)).then(g=>{armsSrc=g;if(SKINS[prof.ch-1])loadSkin(SKINS[prof.ch-1][0]).catch(()=>{})})}
@@ -1556,7 +1557,7 @@ function hull(){const g=new THREE.Group(),c=(r,h,z,col)=>{const m=new THREE.Mesh
  c(.011,.048,.009,0xa8221e);c(.0118,.018,-.024,0xcda242);return g}
 function shells(v,gun,dt){
  v.sh=v.sh||[];
- if(v.eject&&(v.id==='lmg'||v.id==='pdw'||v.id==='ar'||v.id==='dmr'&&v.brass===1)){const m=new THREE.Mesh(new THREE.CylinderGeometry(.005,.006,.038,8),new THREE.MeshPhongMaterial({color:0xc9983a,specular:0xffe0a0,shininess:60}));
+ if(v.eject&&(v.id==='lmg'||v.id==='pdw'||v.id==='ar'||v.id==='deagle'||v.id==='dmr'&&v.brass===1)){const m=new THREE.Mesh(new THREE.CylinderGeometry(.005,.006,.038,8),new THREE.MeshPhongMaterial({color:0xc9983a,specular:0xffe0a0,shininess:60}));
   m.position.copy(new THREE.Vector3(-.03,.1,.14).applyMatrix4(gun.matrix));v.space.add(m);v.sh.push({m,t:.5,v:new THREE.Vector3(-.9-Math.random()*.3,.8+Math.random()*.3,-.2)})}
  if(v.eject&&v.id==='shotgun'){const m=hull();m.position.copy(new THREE.Vector3(-.035,.06,.14).applyMatrix4(gun.matrix));v.space.add(m);v.sh.push({m,t:.6,v:new THREE.Vector3(-.8-Math.random()*.3,.9,-.15)})}
  v.eject=false;
@@ -1565,7 +1566,7 @@ function viewTick(dt,move,rel,aim){
  const v=view;v.kick*=Math.exp(-dt*14);v.draw=Math.max(0,v.draw-dt);v.bob+=dt*9*move;v.aim+=((aim?1:0)-v.aim)*(1-Math.exp(-dt*16));
  v.flashT=(v.flashT||0)-dt;v.flash.visible=v.flashT>0;
  const by=Math.sin(v.bob*2)*.007*move*(1-v.aim),bx=Math.cos(v.bob)*.008*move*(1-v.aim);
- const r=RIG[v.id],gun=v.guns[v.id],G=V(r.grip),two=v.id==='pistol',blade=v.id==='knife';
+ const r=RIG[v.id],gun=v.guns[v.id],G=V(r.grip),two=v.id==='pistol'||v.id==='deagle',blade=v.id==='knife';
  v.t=(v.t||0)+dt;v.cyc=Math.max(0,(v.cyc||0)-dt);v.swing=Math.max(0,v.swing-dt);
  v.space.position.set(0,-EYE,0);v.reset();
  const ss=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)},win=(a,b,c,d)=>rel<0?0:ss((rel-a)/(b-a))*(1-ss((rel-c)/(d-c)));
@@ -1575,7 +1576,7 @@ function viewTick(dt,move,rel,aim){
  pos.x+=bx+(Math.sin(v.t*.9)*.0025-v.sx*.25)*free;pos.y+=by+Math.sin(v.t*1.8)*.004*free;
  const sw=Math.sin(runPh)*runK;pos.x+=.06*runK+sw*.035;pos.y+=-.045*runK+Math.abs(Math.cos(runPh))*.03*runK;pos.z-=.03*runK;
  const dr=ss(v.draw/.3),tilt=win(0,.14,.82,1),pull=win(.16,.32,.48,.64),slap=win(.66,.71,.72,.8);
- const [kz,kr]={pistol:[.045,.24],pdw:[.025,.05],carbine:[.035,.08],dmr:[.1,.2],lmg:[.05,.12],shotgun:[.12,.28],ar:[.035,.08]}[v.id]||[0,0];
+ const [kz,kr]={pistol:[.045,.24],deagle:[.09,.5],pdw:[.025,.05],carbine:[.035,.08],dmr:[.1,.2],lmg:[.05,.12],shotgun:[.12,.28],ar:[.035,.08]}[v.id]||[0,0];
  pos.y+=-dr*.3+slap*.03+tilt*.045;pos.z+=tilt*.04;pos.z-=v.kick*kz;
  let rx=-v.kick*kr+dr*.9+.25*runK-tilt*.2,ry=.6*runK+sw*.08-v.sx*.8,rz=dr*.5+tilt*.6+v.sx*.5;
  // سحب الأقسام (شوزن) وترباس القناصة بعد كل طلقة
@@ -1587,7 +1588,7 @@ function viewTick(dt,move,rel,aim){
  gun.position.copy(pos);gun.rotation.set(rx,ry,rz);gun.updateMatrix();
  const parts=gun.userData.parts,mag=parts.magazine,slide=parts.slide||parts.bolt,pump=parts.pump;
  // تبديل المخزن: فك، سحب الفارغ خارج الشاشة، إدخال الجديد، ضربة تثبيت
- if(mag){const out=win(.2,.38,.48,.64),rock=win(.13,.2,.63,.68);mag.o.position.copy(mag.p);mag.o.rotation.x=v.id==='pistol'?0:-rock*.55;
+ if(mag){const out=win(.2,.38,.48,.64),rock=win(.13,.2,.63,.68);mag.o.position.copy(mag.p);mag.o.rotation.x=two?0:-rock*.55;
   if(mag.top){const c=mag.top;mag.o.position.add(c.clone().sub(c.clone().applyEuler(mag.o.rotation)))}
   mag.o.position.y-=out*.42;mag.o.position.x-=out*.05;mag.o.visible=!(rel>.4&&rel<.46)}
  if(slide){slide.o.position.copy(slide.p);slide.o.position.z-=Math.min(1,v.kick)*.035}
@@ -1702,7 +1703,7 @@ function battleUI(show){
  if(!show){$('scopev').style.display='none';$('hurt').style.opacity=$('hitm').style.opacity=0;fireHeld=aiming=false}}
 function battleBegin(m){
  FRAGS=m.frags||15;tl=300;refill();if(!view)makeView();view.id=null;
- ps.forEach(p=>{p.hp=100;p.score=0;p.deaths=0;p.back=0;p.next=0;p.w=p===me?3:[1,2,3,6,7][p.i%5]});
+ ps.forEach(p=>{p.hp=100;p.score=0;p.deaths=0;p.back=0;p.next=0;p.w=p===me?3:[1,2,3,6,7,8][p.i%6]});
  gunI=3;equip('carbine');
  ['kill','vent','sab','use','report'].forEach(i=>$(i).style.visibility='hidden');spots.forEach(s=>s.m.visible=false)}
 // من المضيف أو السيرفر

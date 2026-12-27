@@ -1741,8 +1741,8 @@ let jumpQ=0,crouch=false,crouchK=0,prone=false;
 $('prone').onpointerdown=()=>{if(on&&!paused&&!jy)setProne(!prone)};
 {const c=getComputedStyle($('crouch'));Object.assign($('prone').style,{position:'fixed',right:`calc(${c.right} + ${c.width} + 10px)`,bottom:c.bottom,width:c.width,height:c.height,borderRadius:'50%',border:'2px solid #ffffff55',background:'#0007',color:'#fff',fontSize:'11px',padding:'0'})}
 const canCrouch=()=>on&&me&&me.alive&&!(hunt()&&me===imp);
-function setProne(v){prone=v&&canCrouch();if(prone)setCrouch(false);$('prone').classList.toggle('sel',prone)}
-function setCrouch(v){if(prone){prone=false;$('prone').classList.remove('sel')}crouch=v&&canCrouch();$('crouch').classList.toggle('sel',crouch)}
+function setProne(v){if(v)setCrouch(false);prone=v&&canCrouch();const b=$('prone');b.classList.toggle('sel',prone);b.style.borderColor=prone?'#f2c230':'#ffffff55';b.style.background=prone?'#f2c23055':'#0007'}
+function setCrouch(v){if(prone)setProne(false);crouch=v&&canCrouch();$('crouch').classList.toggle('sel',crouch)}
 function crouchTick(dt){if((crouch||prone)&&!canCrouch())setCrouch(false);crouchK+=((prone?2.1:crouch?1:0)-crouchK)*(1-Math.exp(-dt*12));
  if(me){me.c=crouch||prone;me.pr=prone;me.rl=reloadT>0;ps.forEach(p=>{p.mix.crouched=!!p.c;p.mix.prone=!!p.pr;p.mix.reloading=!!p.rl})}$('prone').style.display=on&&me&&!(hunt()&&me===imp)?'':'none';$('crouch').style.display=on&&me&&!(hunt()&&me===imp)?'':'none'}
 $('crouch').onpointerdown=()=>{if(on&&!paused)setCrouch(!crouch)};

@@ -523,7 +523,7 @@ function loop(now){
   cd-=dt;if(sabT>0&&sabT<=dt)play('energy-charge');sabT-=dt;sabCd-=dt;msgT-=dt;shake=Math.max(0,shake-dt);
   if(msgT<=0)$('msg').textContent='';
   const sp=(battle()?(me.alive?aiming?3.5:6.8:0):!hunt()?6.3:imp!==me||!me.alive?8.5:HUNT_T-tl<HEAD?0:10)*dt,sin=Math.sin(yaw),cos=Math.cos(yaw);
-  const slow=1-.55*crouchK,dx=(joy.x*cos+joy.y*sin)*sp*slow,dz=(joy.y*cos-joy.x*sin)*sp*slow;
+  const slow=1-.55*Math.min(1,crouchK)-.25*Math.max(0,crouchK-1),dx=(joy.x*cos+joy.y*sin)*sp*slow,dz=(joy.y*cos-joy.x*sin)*sp*slow;
   moveMe(dx,dz,dt);if(hunt())huntTick(dt);
   if(me.alive&&Math.hypot(joy.x,joy.y)>.1){const d=Math.atan2(dx,dz)-me.face;me.face+=Math.atan2(Math.sin(d),Math.cos(d))*(1-Math.exp(-dt*14))}
   if(battle()){tl=isHost()?Math.max(0,tl-dt):tl;
@@ -621,7 +621,7 @@ const send=m=>hostConn?hostConn.send(m):onHost(m,0);
 
 function onHost(m,from){
  const p=ps[from];
- if(m.t==='pos'){if(p&&p.alive){p.tx=+m.x;p.tz=+m.z;p.ry=+m.r;p.y=Math.min(1,Math.max(0,+m.y||0));if(m.w>=0&&m.w<8)p.w=m.w|0;p.c=!!m.c}return}
+ if(m.t==='pos'){if(p&&p.alive){p.tx=+m.x;p.tz=+m.z;p.ry=+m.r;p.y=Math.min(1,Math.max(0,+m.y||0));if(m.w>=0&&m.w<8)p.w=m.w|0;p.c=!!m.c;p.pr=!!m.pr;p.rl=!!m.rl}return}
  if(!on&&m.t==='chat'){emit({t:'chat',n:lobby[from]?.n||'؟',m:String(m.m).slice(0,100)});return}
  if(!on||!p)return;
  if(battle()){if(m.t==='fire'){p.safe=0;battleFire(ps,p,+m.w,+m.v,!!m.h,bEnv())}else if(m.t!=='chat')return}
@@ -747,8 +747,8 @@ function netTick(dt){
  if(!on)return;
  for(const p of ps)if(p!==me&&p.alive&&(hostConn||p.h)){const k=Math.hypot(p.tx-p.x,p.tz-p.z)>8?1:Math.min(1,dt*12);p.x+=(p.tx-p.x)*k;p.z+=(p.tz-p.z)*k;p.vy_=(p.vy_||0)+((p.y||0)-(p.vy_||0))*Math.min(1,dt*14);p.g.position.set(p.x,p.vy_<.02?0:p.vy_,p.z);if(p.ry!==undefined){const a=p.ry-p.g.rotation.y;p.g.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*14)}}
  if((netT-=dt)>0)return;netT=.08;
- if(hostConn){if(me.alive)send({t:'pos',x:me.x,z:me.z,r:me.face,y:jy,w:me.w||0,c:crouch?1:0})}
- else{if(me.alive)me.ry=me.face;conns.forEach(c=>c.open&&c.send({t:'state',d:done,tl,p:ps.map(p=>[p.x,p.z,p.h?p.ry:p.g.rotation.y,p.y||0,p.w||0,p.c?1:0])}))}
+ if(hostConn){if(me.alive)send({t:'pos',x:me.x,z:me.z,r:me.face,y:jy,w:me.w||0,c:crouch?1:0,pr:prone?1:0,rl:reloadT>0?1:0})}
+ else{if(me.alive)me.ry=me.face;conns.forEach(c=>c.open&&c.send({t:'state',d:done,tl,p:ps.map(p=>[p.x,p.z,p.h?p.ry:p.g.rotation.y,p.y||0,p.w||0,p.c?1:0,(p.pr?1:0)|(p.rl?2:0)])}))}
 }
 
 // ===== القائمة واللوبي =====
@@ -810,7 +810,7 @@ function onServer(m){
  if(m.t==='auth'){if(prof.acc!==m.id)soStop();prof.tok=m.tok;prof.acc=m.id;prof.n=m.n;save();if(logging){logging=false;disconnect();menu();say('معرّفك: '+m.id,5)}}
   else if(m.t==='autherr'){if(m.code==='tok'){delete prof.tok;save();disconnect();loginScreen(false,m.m)}else status(m.m)}
   else if(m.t==='you')myIdx=m.i;
- else if(m.t==='state'){if(!on)return;done=m.d;tl=m.tl;m.p.forEach((a,i)=>{const p=ps[i];if(p&&p!==me){p.tx=a[0];p.tz=a[1];p.ry=a[2];p.y=a[3];p.w=a[4]||0;p.c=!!a[5]}})}
+ else if(m.t==='state'){if(!on)return;done=m.d;tl=m.tl;m.p.forEach((a,i)=>{const p=ps[i];if(p&&p!==me){p.tx=a[0];p.tz=a[1];p.ry=a[2];p.y=a[3];p.w=a[4]||0;p.c=!!a[5];p.pr=!!(a[6]&1);p.rl=!!(a[6]&2)}})}
  else if(m.t==='rooms')showRooms(m.l);
  else if(m.t==='err'){if(joining){joining=false;menu()}say(m.m,4)}
  else if(m.t==='kicked'){disconnect();online();say('أخرجك صاحب الغرفة',4)}
@@ -1196,7 +1196,7 @@ function offline(){
   $('go').onclick=()=>solo(soloRole==='any'?R()<1/(soloBots+1):soloRole==='imp');
 }
 // ===== الإعدادات =====
-const IDS=['sab','vent','report','light','jump','crouch','use','kill'];
+const IDS=['sab','vent','report','light','jump','crouch','prone','use','kill'];
 function applyLayout(){const k=prof.size||1;IDS.forEach(id=>{const o=prof.lay3?.[id]||[0,0];$(id).style.transform=`translate(${o[0]*innerWidth}px,${o[1]*innerHeight}px) scale(${k})`})}
 addEventListener('resize',applyLayout);
 function applyVolume(){if(MG)MG.gain.value=prof.vol??1;Object.values(heard).forEach(a=>a.volume=prof.voice??1);lobbyMusic()}
@@ -1244,14 +1244,17 @@ function openChat(){if(!on||meetOn||hostConn===null&&!conns.length)return;docume
 cb.onclick=openChat;
 setInterval(()=>{cb.style.display=on&&!meetOn&&(hostConn||conns.length)?'block':'none';cb.textContent=unread?Math.min(9,unread):'';if(paused&&document.pointerLockElement)document.exitPointerLock()},300);
 let jy=0,vy=0;
-let jumpQ=0,crouch=false,crouchK=0;
+let jumpQ=0,crouch=false,crouchK=0,prone=false;
+$('prone').onpointerdown=()=>{if(on&&!paused&&!jy)setProne(!prone)};
+{const c=getComputedStyle($('crouch'));Object.assign($('prone').style,{position:'fixed',right:`calc(${c.right} + ${c.width} + 10px)`,bottom:c.bottom,width:c.width,height:c.height,borderRadius:'50%',border:'2px solid #ffffff55',background:'#0007',color:'#fff',fontSize:'11px',padding:'0'})}
 const canCrouch=()=>on&&me&&me.alive&&!(hunt()&&me===imp);
-function setCrouch(v){crouch=v&&canCrouch();$('crouch').classList.toggle('sel',crouch)}
-function crouchTick(dt){if(crouch&&!canCrouch())setCrouch(false);crouchK+=((crouch?1:0)-crouchK)*(1-Math.exp(-dt*12));
- if(me){me.c=crouch;ps.forEach(p=>p.mix.crouched=!!p.c)}$('crouch').style.display=on&&me&&!(hunt()&&me===imp)?'':'none'}
+function setProne(v){prone=v&&canCrouch();if(prone)setCrouch(false);$('prone').classList.toggle('sel',prone)}
+function setCrouch(v){if(prone){prone=false;$('prone').classList.remove('sel')}crouch=v&&canCrouch();$('crouch').classList.toggle('sel',crouch)}
+function crouchTick(dt){if((crouch||prone)&&!canCrouch())setCrouch(false);crouchK+=((prone?2.1:crouch?1:0)-crouchK)*(1-Math.exp(-dt*12));
+ if(me){me.c=crouch||prone;me.pr=prone;me.rl=reloadT>0;ps.forEach(p=>{p.mix.crouched=!!p.c;p.mix.prone=!!p.pr;p.mix.reloading=!!p.rl})}$('prone').style.display=on&&me&&!(hunt()&&me===imp)?'':'none';$('crouch').style.display=on&&me&&!(hunt()&&me===imp)?'':'none'}
 $('crouch').onpointerdown=()=>{if(on&&!paused)setCrouch(!crouch)};
 function jumpTick(dt){if(!me)return;vy-=13*dt;jy=Math.max(0,jy+vy*dt);if(!jy){vy=0;if(jumpQ>0){vy=4.3;jumpQ=0}}jumpQ-=dt;me.y=jy}
-$('jump').onpointerdown=()=>{if(on&&!paused){if(crouch)return setCrouch(false);if(!jy)vy=4.3;else jumpQ=.2}};
+$('jump').onpointerdown=()=>{if(on&&!paused){if(crouch||prone)return setCrouch(false);if(!jy)vy=4.3;else jumpQ=.2}};
 const PC=matchMedia('(pointer:fine)').matches;
 if(PC){
  document.body.classList.add('pc');
@@ -1406,7 +1409,10 @@ function astronaut(color){
   if(mix.weapon==='rifle'){const v=par.worldToLocal(wp('LeftHand')).sub(R),carry=S.name.startsWith('sprint');yaw=Math.atan2(v.x,v.z)-(carry?0:.14);pitch=-Math.atan2(v.y,Math.hypot(v.x,v.z))*(carry?1:.6)}
   g.rotation.order='YXZ';g.rotation.set(pitch,yaw,0);g.position.copy(grip)};
  // جري بدون سلاح: الرجلان من الحركة الأصلية، والذراعان تتأرجحان عكس القدمين
- let free=0,climb=0,ly=0;
+ let free=0,climb=0,ly=0,down=false,change=0,top=null,topOn=false;
+ // التعمير على الجزء العلوي فقط، فتبقى الرجلان تمشي أو تجلس
+ const reloadTop=(d,on)=>{if(!top){const c=S.clips.reloading,m=new THREE.AnimationMixer(S.mixer.getRoot());top={m,a:m.clipAction(new THREE.AnimationClip('reload_top',c.duration,c.tracks.filter(t=>/Spine|Neck|Head|Shoulder|Arm|Hand/.test(t.name))))}}
+  if(on!==topOn){topOn=on;if(on){top.a.reset().play();top.a.timeScale=1.65}else top.m.stopAllAction()}if(on)top.m.update(d)};
  const swingArms=(d,on)=>{free+=((on?1:0)-free)*(1-Math.exp(-d*10));const par=model.parent;if(free<.01||!par)return;par.updateMatrixWorld(true);
   const at=n=>par.worldToLocal(wp(n)),pq=par.getWorldQuaternion(new THREE.Quaternion()),step=Math.max(-1,Math.min(1,(at('RightFoot').z-at('LeftFoot').z)/.6));
   for(const [side,sg] of [['Left',1],['Right',-1]]){const out=Math.sign(at(side+'Arm').x-at('Spine2').x)||sg,a=step*sg*.9;
@@ -1414,7 +1420,7 @@ function astronaut(color){
    aim(side+'Arm',side+'ForeArm',new THREE.Vector3(out*.22,-Math.cos(a),Math.sin(a)));
    const f=a+1.45+step*sg*.25;aim(side+'ForeArm',side+'Hand',new THREE.Vector3(out*.02,-Math.cos(f),Math.sin(f)));
    aim(side+'Hand',side+'HandIndex1',new THREE.Vector3(0,-Math.cos(f),Math.sin(f)))}};
- const mix={timeScale:1,crouched:false,weapon:null,gun:null,attack(){atk=.6;aimT=1.4},hit(){hitT=.5},
+ const mix={timeScale:1,crouched:false,weapon:null,gun:null,prone:false,reloading:false,attack(){atk=.6;aimT=1.4},hit(){hitT=.5},
   update(dt){
    if(!S||!model.parent)return;const par=model.parent,P=par.position,d=Math.min(.05,dt)*mix.timeScale;if(d<=0)return;
    if(!last)last={x:P.x,z:P.z};
@@ -1427,9 +1433,12 @@ function astronaut(color){
     let off=((a-sector)%8+12)%8-4;if(Math.abs(off)>.7)sector=(Math.round(a)+8)%8}
    const dir=DIRS[sector],back=sector>=3&&sector<=5,side=sector===2?'pistol_strafe':sector===6?'pistol_strafe_2':null;
    if(mix.crouched!==low){low=mix.crouched;trans=go||air?0:.45}
-   if(cur==='Death'){if(!dead)dead=low?'death_crouching_headshot_front':['death_from_the_front','death_from_the_back','death_from_right'][Math.random()*3|0];use(dead,true,1.5,false)}
+   if(cur==='Death'){if(!dead)dead=down?'prone_death':low?'death_crouching_headshot_front':['death_from_the_front','death_from_the_back','death_from_right'][Math.random()*3|0];use(dead,true,1.5,false)}
    else{dead=null;
-    if(air){if(w==='rifle')use('rifle_jump',true,.9);else if(w==='pistol')use('pistol_jump_2',true,1);else use('jump_loop',false,1)}
+    if(mix.prone!==down){down=mix.prone;change=1}else change=Math.max(0,change-d);
+    if(down){if(go)move(back?'prone_back':'prone_forward',.8);else if(change>0)use('kneel_to_prone',true,2,false);else if(mix.reloading)use('prone_reload',false,3);else use('prone_fire',false,atk>0?1:.001)}
+    else if(change>0&&!go)use('prone_to_crouch',true,1.8,false);
+    else if(air){if(w==='rifle')use('rifle_jump',true,.9);else if(w==='pistol')use('pistol_jump_2',true,1);else use('jump_loop',false,1)}
     else if(low&&go)move('walk_crouching_'+dir,PACE.walk_crouching);
     else if(go){
      if(w==='pistol'){if(spd>3.4&&!side)move(back?'pistol_run_backward':'pistol_run',PACE.pistol_run);else if(side)move(side,PACE.pistol_strafe);else move(back?'pistol_walk_backward':'pistol_walk',PACE.pistol_walk)}
@@ -1445,7 +1454,7 @@ function astronaut(color){
     else if(w==='rifle')use(atk>0?'firing_rifle_2':'idle_aiming',false,1);
     else if(w==='pistol')use('pistol_idle',false,1);
     else use('standing_w_briefcase_idle',false,1)}
-   S.mixer.update(d);swingArms(d,cur!=='Death'&&go&&!air&&!low&&(!w||w==='knife')&&spd>3&&!/_free$/.test(S.name));placeGun()}};
+   S.mixer.update(d);reloadTop(d,mix.reloading&&w==='rifle'&&!down&&cur!=='Death');swingArms(d,cur!=='Death'&&go&&!air&&!low&&(!w||w==='knife')&&spd>3&&!/_free$/.test(S.name));placeGun()}};
  loadHero().then(H=>{
   const h=cloneRig(H.scene),bone={};
   h.traverse(o=>{if(o.isBone)bone[o.name]=o;if(o.isMesh){o.frustumCulled=false;const map=heroMap(o.material.map,color);
@@ -1648,11 +1657,11 @@ function shoot(){
  const dx=-Math.sin(a)*Math.cos(el),dy=Math.sin(el),dz=-Math.cos(a)*Math.cos(el),ey=1.65+jy-.6*crouchK,h=dx*dx+dz*dz;
  let best=-1,bt=g.range,head=false;
  for(const p of ps){if(p===me||!p.alive)continue;const t=((p.x-me.x)*dx+(p.z-me.z)*dz)/h;if(t<=0||t>bt)continue;
-  const y=ey+dy*t-(p.y||0),off=Math.hypot(me.x+dx*t-p.x,me.z+dz*t-p.z);if(off>(w=>w?.42:.6)(gunI)||y<0||y>(p.c?1.4:2))continue;
+  const y=ey+dy*t-(p.y||0),off=Math.hypot(me.x+dx*t-p.x,me.z+dz*t-p.z);if(off>(w=>w?.42:.6)(gunI)||y<0||y>(p.pr?.75:p.c?1.4:2))continue;
   if(!los(me,p))continue;
   // الأثاث العالي يحمي من يقف خلفه
   let cover=false;for(let s=.4;s<t-.4&&!cover;s+=.3){const x=me.x+dx*s,z=me.z+dz*s;cover=ey+dy*s<1.9&&TALL.some(([a,b,c,e])=>x>a&&x<c&&z>b&&z<e)}
-  if(cover)continue;best=p.i;bt=t;head=y>(p.c?1:1.52)}
+  if(cover)continue;best=p.i;bt=t;head=y>(p.pr?.45:p.c?1:1.52)}
  view.cyc=g.rate;view.eject=true;if(gunI===0){view.swing=.35;view.combo=(view.combo||0)+1}else{view.kick=Math.min(1.4,view.kick+(gunI===4?1.3:.8));view.flashT=gunI===4?0:.045;pitch=Math.min(1.2,pitch+g.spread*.25+(gunI===4?.02:.004))}
  bang(gunI,0);if(BUF['c_'+g.id]&&ammo[gunI]>0)handSound('c_'+g.id,g.rate*.3);send({t:'fire',w:gunI,v:best,h:head});
  if(g.mag&&ammo[gunI]<=0)reload()}

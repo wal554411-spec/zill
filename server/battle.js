@@ -14,7 +14,7 @@ const gunOf=i=>GUNS[i]||GUNS[0];
 function battleSpawn(p,ps,env){
  let best=null,bv=-1;
  for(const r of env.rooms){const q=env.mid(r);env.pushOut(q);const v=Math.min(60,...ps.filter(o=>o!==p&&o.alive).map(o=>env.dist(q,o)))+Math.random()*8;if(v>bv){bv=v;best=q}}
- Object.assign(p,{c:false,x:best.x,z:best.z,hp:100,alive:true,wait:0,path:[],back:0});
+ Object.assign(p,{c:false,pr:false,rl:false,x:best.x,z:best.z,hp:100,alive:true,wait:0,path:[],back:0});
  env.emit({t:'spawn',i:p.i,x:+best.x.toFixed(2),z:+best.z.toFixed(2)})}
 // طلقة من k بالسلاح w على v (أو -1 إن لم تصب). تعيد false إن رُفضت
 function battleFire(ps,k,w,v,head,env){

@@ -51,7 +51,7 @@ function walk(o,dx,dz){const n=Math.ceil(Math.hypot(dx,dz)/.08)||1;for(let i=0;i
 const rooms=[[577, 210, "القاعة الرئيسية"], [207, 328, "الغرفة الرئيسية"], [207, 415, "غرفة المحركات"], [350, 373, "غرفة التحكم"], [365, 433, "غرفة الكهرباء"], [576, 345, "المطعم"], [785, 405, "المخزن الرئيسي"], [945, 345, "غرفة النادي"], [188, 515, "مختبر الكيمياء"], [370, 515, "مختبر الفيزياء"], [494, 515, "قاعة الاختبارات 2"], [658, 515, "قاعة الاختبارات 1"], [782, 515, "مختبر الأحياء 1"], [963, 515, "مختبر الأحياء 2"], [188, 665, "مختبر التحليل"], [299, 665, "مستودع العينات"], [386, 665, "غرفة التعقيم"], [476, 665, "مكتب الإدارة"], [782, 665, "غرفة الحواسيب"], [878, 665, "غرفة الصيانة"], [975, 665, "غرفة السلامة"], [163, 592, "الحمامات"], [657, 665, "دورة المياه 1"], [704, 665, "دورة المياه 2"], [991, 592, "خزانة السلامة"], [576, 660, "المدخل الرئيسي"]];
 const mid=([x,y])=>P(x,y);
 
-const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(72,1,.1,120),ren=new THREE.WebGLRenderer({antialias:true});
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(72,1,.1,120),ren=new THREE.WebGLRenderer({antialias:(()=>{try{return JSON.parse(localStorage.getItem('zill')).gfx!=='low'}catch(e){return true}})()});
 ren.setPixelRatio(Math.min(devicePixelRatio,1.75));document.body.prepend(ren.domElement);
 // تعزيز الألوان داخل المظلِّل، أخف بكثير من فلتر CSS
 THREE.ShaderChunk.dithering_fragment+='\n gl_FragColor.rgb=clamp((mix(vec3(dot(gl_FragColor.rgb,vec3(.299,.587,.114))),gl_FragColor.rgb,1.22)-.5)*1.12+.5,0.,1.);';
@@ -502,6 +502,10 @@ function minimap(){
  dot(me,'#fff');
 }
 let last=performance.now(),fr=0,ft=0,pr=Math.min(devicePixelRatio,1.75);
+// مستويات الرسومات: دقة الرسم، عدد الأضواء، مسافة تفاصيل اللاعبين
+const GFX={low:{pr:1,lights:2,far:7},mid:{pr:1.35,lights:3,far:13},high:{pr:1.75,lights:4,far:24}};
+const gfx=()=>GFX[prof.gfx]||GFX.mid,fpsCap=()=>prof.fps||60;
+function applyGfx(){pr=Math.min(devicePixelRatio,gfx().pr);ren.setPixelRatio(pr);resize()}
 // خفض دقة الرسم تلقائياً إذا كان الهاتف بطيئاً
 const fpsEl=document.body.appendChild(document.createElement('div'));
 fpsEl.style.cssText='position:fixed;left:8px;top:1px;z-index:20;font:700 10px monospace;color:#3ddc84;text-shadow:0 0 3px #000;pointer-events:none';
@@ -512,11 +516,12 @@ function fpsTick(ms){fpsN++;fpsT+=ms;if(fpsT>=500){fpsEl.textContent=Math.round(
 let gaps=[],hz=60,calm=0;
 function autoQuality(ms){
  if(ms>3&&ms<100){gaps.push(ms);if(gaps.length>=90){gaps.sort((a,b)=>a-b);const f=1000/gaps[9];gaps=[];const h=f>105?120:f>80?90:60;if(h>hz)hz=h}}
- if(!on||ms>500){fr=ft=0;return}fr++;ft+=ms;if(ft<2000)return;const f=fr*1000/ft,top=Math.min(devicePixelRatio,1.75);fr=ft=0;
- if(f<hz*.9&&pr>.85){pr=Math.max(.85,pr-.15);calm=0}else return;
+ if(!on||ms>500){fr=ft=0;return}fr++;ft+=ms;if(ft<2000)return;const f=fr*1000/ft,top=Math.min(devicePixelRatio,gfx().pr);fr=ft=0;
+ if(f<Math.min(hz,fpsCap())*.9&&pr>.75){pr=Math.max(.75,pr-.15);calm=0}else return;
  ren.setPixelRatio(pr);resize()}
 function loop(now){
  requestAnimationFrame(loop);
+ if(now-last<1000/fpsCap()-2)return;
  autoQuality(now-last);fpsTick(now-last);const dt=Math.min(.05,(now-last)/1000);last=now;
  jumpTick(dt);crouchTick(dt);netTick(dt);
  if(!me){ren.render(scene,cam);return}
@@ -558,7 +563,7 @@ function loop(now){
  const isI=!battle()&&imp===me,dark=sabT>0&&!isI;
  scene.fog.near=dark?6:10;scene.fog.far=isI?48:dark?22:42;
  // أقرب 4 مصابيح فقط: عدد ثابت، وحساب إضاءة أخف
- [...LIGHTS].sort((a,b)=>Math.hypot(a.position.x-me.x,a.position.z-me.z)-Math.hypot(b.position.x-me.x,b.position.z-me.z)).forEach((l,i)=>l.visible=!dark&&i<4);
+ [...LIGHTS].sort((a,b)=>Math.hypot(a.position.x-me.x,a.position.z-me.z)-Math.hypot(b.position.x-me.x,b.position.z-me.z)).forEach((l,i)=>l.visible=!dark&&i<gfx().lights);
  [wall,floor,roof,trim,hallFloor,bathFloor,doorMat,labW,engW,woodW,steelW,ductC,ledC,grate,...Object.values(M2),...spots.map(s=>s.m.material),...Object.values(decorMat)].forEach(m=>m.emissiveIntensity=dark?0:1);
  torch.distance=dark?24:30;torch.angle=dark?.8:.58;amb.intensity=isI?1.15:dark?0:.8;amb.color.set(isI?0x88ffaa:0xaec4e8);if(hunt()){amb.color.set(isI?0xffb0a0:0xaec4e8);amb.intensity=.8}
  const lit=flash&&!hunt()&&!battle();$('light').style.display=hunt()||battle()?'none':'';
@@ -613,6 +618,7 @@ let conns=[],hostConn=null,myIdx=0,meetOn=false,votes={},voteT,chats=[],netT=0,l
 const isHost=()=>!hostConn;
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let prof={n:'',s:0};try{prof=JSON.parse(localStorage.getItem('zill'))||prof}catch(e){}
+applyGfx();
 // العملة: هدية دخول مرة واحدة، والشخصية 0 (رائد الفضاء) مجانية
 const PRICE=1000,owns=i=>!i||prof.own.includes(i),keep=()=>{try{localStorage.setItem('zill',JSON.stringify(prof))}catch(e){}};
 if(prof.coins===undefined){prof.coins=0;prof.own=[]}
@@ -1209,8 +1215,11 @@ function settings(back,inGame){
  const sl=(id,t,min,max,v)=>`<label class="sl"><span>${t}</span><input id="${id}" type="range" min="${min}" max="${max}" step="0.05" value="${v}"></label>`;
  screen(`<div class="panel"><div class="bar"><button id="back">${inGame?'العودة للعبة ›':'رجوع ›'}</button><h2>الإعدادات</h2></div><div class="cols">
 <div class="card"><h3>الصوت</h3>${sl('vol','المؤثرات',0,1,prof.vol??1)}${sl('music','موسيقى اللوبي',0,1,prof.music??.5)}${sl('voice','محادثة اللاعبين',0,1,prof.voice??1)}<h3>الحساسية</h3>${sl('sn','الكاميرا',.4,2.2,prof.sens||1)}</div>
+ <div class="card"><h3>الرسومات</h3><div class="row">${[['low','منخفضة'],['mid','متوسطة'],['high','مرتفعة']].map(([v,t])=>`<button data-gfx="${v}" class="${(prof.gfx||'mid')===v?'main':''}">${t}</button>`).join('')}</div><h3>عدد الإطارات FPS</h3><div class="row">${[30,60,90].map(v=>`<button data-fps="${v}" class="${fpsCap()===v?'main':''}">${v}</button>`).join('')}</div></div>
 <div class="card"><h3>أزرار التحكم</h3>${sl('sz','حجم الأزرار',.7,1.35,prof.size||1)}<button id="edit" class="main">تغيير أماكن الأزرار</button><button id="rst">إعادة الضبط</button>${inGame?'<button id="leave" class="red">مغادرة المباراة</button>':''}</div></div></div>`);
  $('back').onclick=back;
+ $('ov').querySelectorAll('[data-gfx]').forEach(b=>b.onclick=()=>{prof.gfx=b.dataset.gfx;save();applyGfx();settings(back,inGame)});
+ $('ov').querySelectorAll('[data-fps]').forEach(b=>b.onclick=()=>{prof.fps=+b.dataset.fps;save();settings(back,inGame)});
  const bind=(id,k)=>$(id).oninput=e=>{prof[k]=+e.target.value;save();applyVolume();applyLayout()};
  bind('vol','vol');bind('voice','voice');bind('sn','sens');bind('sz','size');bind('music','music');
  $('edit').onclick=()=>editLayout(()=>settings(back,inGame));
@@ -1416,6 +1425,7 @@ function astronaut(color){
   if(mix.weapon==='rifle'){const v=par.worldToLocal(wp('LeftHand')).sub(R),carry=S.name.startsWith('sprint');yaw=Math.atan2(v.x,v.z)-(carry?0:.14);pitch=-Math.atan2(v.y,Math.hypot(v.x,v.z))*(carry?1:.6)}
   g.rotation.order='YXZ';g.rotation.set(pitch,yaw,0);g.position.copy(grip)};
  // جري بدون سلاح: الرجلان من الحركة الأصلية، والذراعان تتأرجحان عكس القدمين
+ const lods=[];let skip=0,held=0;
  let free=0,climb=0,ly=0,down=false,change=0,top=null,topOn=false;
  // التعمير على الجزء العلوي فقط، فتبقى الرجلان تمشي أو تجلس
  const reloadTop=(d,on)=>{if(!top){const c=S.clips.reloading,m=new THREE.AnimationMixer(S.mixer.getRoot());top={m,a:m.clipAction(new THREE.AnimationClip('reload_top',c.duration,c.tracks.filter(t=>/Spine|Neck|Head|Shoulder|Arm|Hand/.test(t.name))))}}
@@ -1461,12 +1471,19 @@ function astronaut(color){
     else if(w==='rifle')use(atk>0?'firing_rifle_2':'idle_aiming',false,1);
     else if(w==='pistol')use('pistol_idle',false,1);
     else use('standing_w_briefcase_idle',false,1)}
-   S.mixer.update(d);reloadTop(d,mix.reloading&&w==='rifle'&&!down&&cur!=='Death');swingArms(d,cur!=='Death'&&go&&!air&&!low&&(!w||w==='knife')&&spd>3&&!/_free$/.test(S.name));placeGun()}};
+   const far=on&&Math.hypot(cam.position.x-P.x,cam.position.z-P.z)>gfx().far;
+   for(const [o,hi,lo] of lods)o.geometry=far?lo:hi;
+   // البعيد تتحدث حركته مرة كل 3 إطارات
+   held+=d;if(far&&(skip=(skip+1)%3))return;const step=held;held=0;
+   S.mixer.update(step);reloadTop(step,mix.reloading&&w==='rifle'&&!down&&cur!=='Death');swingArms(d,cur!=='Death'&&go&&!air&&!low&&(!w||w==='knife')&&spd>3&&!/_free$/.test(S.name));placeGun()}};
  loadHero().then(H=>{
   const h=cloneRig(H.scene),bone={};
   h.traverse(o=>{if(o.isBone)bone[o.name]=o;if(o.isMesh){o.frustumCulled=false;const map=heroMap(o.material.map,color);
    const x=new THREE.MeshLambertMaterial({map,emissiveMap:map,emissive:0x333333,skinning:true});if(tint!==null)x.color.set(tint);x.emissiveIntensity=glow;o.material=x;mats.push(x)}});
   model.add(h);model.userData.ready=true;
+  h.traverse(o=>{if(!o.isMesh||!ZA.m_hero_lod)return;const hi=o.geometry;
+   if(!hi.userData.lo){const g=new THREE.BufferGeometry();for(const n in hi.attributes)g.setAttribute(n,hi.attributes[n]);g.setIndex(new THREE.BufferAttribute(new Uint32Array(b64buf(ZA.m_hero_lod[0])),1));hi.userData.lo=g}
+   lods.push([o,hi,hi.userData.lo])});
   S={bone,clips:H.clips,mixer:new THREE.AnimationMixer(h),act:null,name:'',go:false};
   use('standing_w_briefcase_idle',false,1);S.mixer.update(Math.random()*5)}).catch(()=>{});
  return{model,m,mix,play:k=>{cur=k}}}
@@ -1738,7 +1755,7 @@ function battleFrame(dt){
  if(live){cam.position.y+=Math.sin(runPh*2)*(.018*move+.035*runK)*(aiming?.2:1);viewTick(dt,move,reloadT?1-reloadT/g.reload:-1,aiming)}}
 const shotOrigin=()=>firstP()||!shotO?{x:me.x,y:1.65+jy-.6*crouchK,z:me.z}:{x:shotO.x,y:shotO.y-.4*crouchK,z:shotO.z};
 // مساعد التصويب: يلتقط من مسافة ضيقة ويتمركز على الصدر، والسحب للأعلى يفلته نحو الرأس. القنّاصة حرة
-const AIM_PULL=11,AIM_CONE=.085;let flickT=0;
+const AIM_PULL=11,AIM_CONE=.102;let flickT=0;
 const bonePos=(p,n)=>{const b=p.g.getObjectByName('mixamorig'+n);return b?b.getWorldPosition(new THREE.Vector3()):null};
 function aimAssist(dt){
  flickT=Math.max(0,flickT-dt);

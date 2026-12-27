@@ -1502,7 +1502,7 @@ function makeView(){
  scene.add(new THREE.HemisphereLight(0xdfe8ff,0x3a3f4a,.95));const sun=new THREE.DirectionalLight(0xfff2dd,.55);sun.position.set(.4,1,.6);scene.add(sun);
  const root=new THREE.Group(),arms=armsSrc.scene,bones={};root.rotation.y=Math.PI;scene.add(root);
  const space=new THREE.Group();space.position.y=-EYE;root.add(space);space.add(arms);
- arms.traverse(o=>{if(o.isBone)bones[o.name]=o;if(o.isSkinnedMesh){o.frustumCulled=false;o.material=new THREE.MeshPhongMaterial({vertexColors:true,color:0xc6bab4,skinning:true,emissive:0x080403,specular:0x140f0c,shininess:10})}});
+ arms.traverse(o=>{if(o.isBone)bones[o.name]=o;if(o.isSkinnedMesh){o.frustumCulled=false;o.material=new THREE.MeshPhongMaterial({map:o.material.map,color:0xe0dcd6,skinning:true,side:THREE.DoubleSide,emissive:0x0c0b0a,specular:0x140f0c,shininess:10})}});
  const rest={};for(const k in bones)rest[k]={p:bones[k].position.clone(),q:bones[k].quaternion.clone()};
  const reset=()=>{for(const k in bones){bones[k].position.copy(rest[k].p);bones[k].quaternion.copy(rest[k].q)}};
  // قبضة الأصابع تؤخذ من حركات الحزمة نفسها

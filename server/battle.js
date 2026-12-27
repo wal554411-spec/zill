@@ -14,7 +14,7 @@ const gunOf=i=>GUNS[i]||GUNS[0];
 function battleSpawn(p,ps,env){
  let best=null,bv=-1;
  for(const r of env.rooms){const q=env.mid(r);env.pushOut(q);const v=Math.min(60,...ps.filter(o=>o!==p&&o.alive).map(o=>env.dist(q,o)))+Math.random()*8;if(v>bv){bv=v;best=q}}
- Object.assign(p,{c:false,pr:false,rl:false,x:best.x,z:best.z,hp:100,alive:true,wait:0,path:[],back:0});
+ Object.assign(p,{c:false,pr:false,rl:false,x:best.x,z:best.z,hp:200,kits:3,healAt:0,alive:true,wait:0,path:[],back:0});
  env.emit({t:'spawn',i:p.i,x:+best.x.toFixed(2),z:+best.z.toFixed(2)})}
 // طلقة من k بالسلاح w على v (أو -1 إن لم تصب). تعيد false إن رُفضت
 function battleFire(ps,k,w,v,head,env){
@@ -27,7 +27,10 @@ function battleFire(ps,k,w,v,head,env){
   if(o.hp<=0){o.hp=0;o.alive=false;o.back=3;o.deaths=(o.deaths||0)+1;k.score=(k.score||0)+1;m.dead=true}
   m.hp=o.hp;m.sc=k.score||0}
  env.emit(m);return true}
+function battleHeal(p,env){const now=env.now();if(!p||!p.alive||p.hp>=200||!(p.kits>0)||(p.healAt||0)>now)return false;
+  p.hp=Math.min(200,p.hp+60);p.kits--;p.healAt=now+5;env.emit({t:'heal',i:p.i,hp:p.hp,kits:p.kits});return true}
 function battleBot(p,dt,ps,env){
+  if(p.hp<=110)battleHeal(p,env);
  const foes=ps.filter(o=>o!==p&&o.alive&&!(p.team>=0&&o.team===p.team));if(!foes.length)return;
  const t=foes.reduce((a,b)=>env.dist(p,b)<env.dist(p,a)?b:a),d=env.dist(p,t),g=gunOf(p.w);
  const see=d<18&&env.los(p,t);
@@ -47,4 +50,4 @@ function battleTick(ps,dt,goal,left,env){
  for(const p of ps){if(!p.alive){p.back-=dt;if(p.back<=0)battleSpawn(p,ps,env)}else if(!p.h&&!p.off)battleBot(p,dt,ps,env)}
  return left<=0||ps.some(p=>(p.team>=0?ps.reduce((a,o)=>a+(o.team===p.team?o.score||0:0),0):p.score||0)>=goal)}
 //</battle>
-module.exports={battleSpawn,battleFire,battleTick};
+module.exports={battleSpawn,battleFire,battleTick,battleHeal};

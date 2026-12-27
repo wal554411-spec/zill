@@ -1379,15 +1379,12 @@ function cloneRig(src){const c=src.clone(true),map=new Map(),a=[],b=[];src.trave
  a.forEach((o,i)=>{if(o.isSkinnedMesh)b[i].bind(new THREE.Skeleton(o.skeleton.bones.map(x=>map.get(x)),o.skeleton.boneInverses),o.bindMatrix)});return c}
 const relQ=(o,top)=>{const q=new THREE.Quaternion();for(;o&&o!==top;o=o.parent)q.premultiply(o.quaternion);return q};
 var HERO=null,heroTex={};
-// الحركات تُشغَّل كاملة للجسم كما صُممت. الاستثناء الوحيد: ذراعا من لا يوجد له حركة (بلا سلاح أو بسكين) أثناء المشي
-const ARM=/(Shoulder|Arm|Hand)/;
+// كل حركة تنقسم إلى جزء سفلي (الحوض والرجلان) وعلوي، لنمزج المشي مع حمل السلاح
 function loadHero(){return HERO||(HERO=Promise.resolve().then(()=>glb(ZA.m_hero)).then(g=>{
- const clips={};
- for(const c of g.animations){for(const t of c.tracks)if(/Hips\.position/.test(t.name))for(let i=0;i<t.values.length;i+=3){t.values[i]=t.values[i+2]=0;if(/Jump/.test(c.name))t.values[i+1]=t.values[1]}clips[c.name]=c}
- return{scene:g.scene,clips,mixed:{}}}).catch(e=>{console.error(e);HERO=null;throw e}))}
-function heroClip(H,body,arms){if(!arms)return H.clips[body];const k=body+'|'+arms;if(H.mixed[k])return H.mixed[k];
- const b=H.clips[body],pose=H.clips[arms].tracks.filter(t=>ARM.test(t.name)).map(t=>new t.constructor(t.name,[0],Array.from(t.values.slice(0,t.getValueSize()))));
- return H.mixed[k]=new THREE.AnimationClip(k,b.duration,b.tracks.filter(t=>!ARM.test(t.name)).concat(pose))}
+ const low=/(Hips|UpLeg|Leg|Foot|ToeBase|Toe_End)\./,clips={};
+ for(const c of g.animations){for(const t of c.tracks)if(/Hips\.position/.test(t.name))for(let i=0;i<t.values.length;i+=3)t.values[i]=t.values[i+2]=0;
+  clips[c.name]={lo:new THREE.AnimationClip(c.name+'_lo',c.duration,c.tracks.filter(t=>low.test(t.name))),up:new THREE.AnimationClip(c.name+'_up',c.duration,c.tracks.filter(t=>!low.test(t.name)))}}
+ return{scene:g.scene,clips}}).catch(e=>{console.error(e);HERO=null;throw e}))}
 // لون اللاعب على السروال فقط (البكسلات الرمادية المزرقة)، والبشرة تبقى
 function heroMap(map,color){if(heroTex[color])return heroTex[color];
  const im=map.image,c=document.createElement('canvas');c.width=c.height=1024;const x=c.getContext('2d');x.drawImage(im,0,0,1024,1024);
@@ -1395,54 +1392,41 @@ function heroMap(map,color){if(heroTex[color])return heroTex[color];
  for(let i=0;i<p.length;i+=4){const L=(p[i]+p[i+1]+p[i+2])/3;if(p[i+2]>p[i]+4&&L>30&&L<175)for(let k=0;k<3;k++)p[i+k]=Math.min(255,rgb[k]*L/95)}
  x.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.flipY=false;t.anisotropy=4;return heroTex[color]=t}
 function astronaut(color){
- const model=new THREE.Group(),mats=[],undo=[];let S=null,cur='Idle',atk=0,aimT=0,spd=0,last=null,t=Math.random()*9,tint=null,glow=1,low=false,trans=0,air=false;
+ const model=new THREE.Group(),mats=[],undo=[];let S=null,cur='Idle',atk=0,hitT=1,spd=0,last=null,lastY=0,t=Math.random()*9,tint=null,glow=1;
  const m={color:{set:c=>{tint=c;mats.forEach(x=>x.color.set(c))}},set emissiveIntensity(v){glow=v;mats.forEach(x=>x.emissiveIntensity=v)}};
- const use=(body,arms,once,speed)=>{const a=S.mixer.clipAction(heroClip(S.H,body,arms));a.timeScale=speed;S.name=body;if(S.act===a)return;
-  const old=S.act;a.reset();a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.play();if(old)old.crossFadeTo(a,.22,false);S.act=a};
+ const use=(part,name,once,speed)=>{const old=S.layer[part],a=S.mixer.clipAction(S.clips[name][part]);a.timeScale=speed;if(old===a)return;
+  a.reset();a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.play();if(old)old.crossFadeTo(a,.18,false);S.layer[part]=a};
  const rot=(n,a)=>{const b=S.bone['mixamorig'+n];if(!b||!a)return;const P=relQ(b.parent,model),q=P.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),a)).multiply(P);undo.push([b,b.quaternion.clone()]);b.quaternion.premultiply(q)};
- const wp=n=>S.bone['mixamorig'+n].getWorldPosition(new THREE.Vector3());
- // السلاح يتبع يدي الحركة نفسها، دون لي الذراعين
- const placeGun=()=>{const g=mix.gun,par=model.parent;if(!g||!g.visible||!par)return;par.updateMatrixWorld(true);
-  const R=par.worldToLocal(wp('RightHand')),grip=par.worldToLocal(wp('RightHand').lerp(wp('RightHandIndex1'),.7));let yaw=0,pitch=0;
-  if(mix.weapon==='rifle'){const v=par.worldToLocal(wp('LeftHand')).sub(R),carry=S.name==='Rifle_Run_2';yaw=Math.atan2(v.x,v.z)-(carry?0:.14);pitch=-Math.atan2(v.y,Math.hypot(v.x,v.z))*(carry?1:.6)}
-  g.rotation.order='YXZ';g.rotation.set(pitch,yaw,0);g.position.copy(grip)};
- const mix={timeScale:1,crouched:false,weapon:null,gun:null,attack(){atk=.35;aimT=1.4},hit(){},
+ const mix={timeScale:1,crouched:false,weapon:null,attack(){atk=.35},hit(){hitT=0},
   update(dt){
    if(!S||!model.parent)return;const d=Math.min(.05,dt)*mix.timeScale;if(d<=0)return;t+=d;
-   const P=model.parent.position;if(!last)last={x:P.x,z:P.z};
+   const P=model.parent.position;if(!last){last={x:P.x,z:P.z};lastY=P.y}
    const moved=Math.hypot(P.x-last.x,P.z-last.z);last.x=P.x;last.z=P.z;spd+=((moved<1.5?Math.min(8,moved/d):0)-spd)*(1-Math.exp(-d*8));
-   atk=Math.max(0,atk-d);aimT=Math.max(0,aimT-d);trans=Math.max(0,trans-d);
+   atk=Math.max(0,atk-d);hitT=Math.min(1,hitT+d*3.5);
    while(undo.length){const[b,q]=undo.pop();b.quaternion.copy(q)}
-   const w=mix.weapon,go=cur==='Walk'&&spd>(S.go?.3:.6),run=go&&spd>2.8;S.go=go;
-   air=P.y>(air?.02:.08);
-   if(mix.crouched!==low){low=mix.crouched;trans=go||air?0:.4}
-   let swing=0;
-   if(cur==='Death'){if(!S.dead){S.dead=true;S.fall=low?'Death_Crouching_Headshot_Front':'Dying'}use(S.fall,null,true,S.fall==='Dying'?2.4:1.3)}
-   else{S.dead=false;
-    if(air){if(w==='rifle')use('Rifle_Jump',null,true,.9);else use('Jump_Loop',null,false,1)}
-    else if(go){const pace=Math.max(.55,Math.min(1.5,spd/(run?3.8:1.9)));
-     if(w==='rifle')use(run&&aimT<=0?'Rifle_Run_2':'Rifle_Run',null,false,pace);
-     else if(w==='pistol')use(run?'Pistol_Run':'Pistol_Walk',null,false,pace);
-     else{use(run?'Rifle_Run':'Pistol_Walk',w==='knife'?'Knife_Idle':'Neutral_Idle',false,pace);if(!w)swing=Math.sin(S.act.time/S.act.getClip().duration*6.2832)*(run?.55:.35)}}
-    else if(trans>0)use(low?'Pistol_Stand_To_Kneel':'Rifle_Kneel_To_Stand',null,true,low?2.4:2.8);
-    else if(low){if(w==='rifle')use('Firing_Rifle_3',null,false,atk>0?1:0);else use('Pistol_Kneeling_Idle',null,false,1)}
-    else if(w==='rifle')use('Firing_Rifle',null,false,atk>0?1:0);
-    else if(w==='pistol')use('Pistol_Stand_To_Kneel',null,false,0);
-    else use(w==='knife'?'Knife_Idle':'Neutral_Idle',null,false,1);
-    if(S.act.timeScale===0&&S.name==='Pistol_Stand_To_Kneel')S.act.time=0}
+   const w=mix.weapon,go=cur==='Walk'&&spd>.5,run=go&&spd>2.8&&!mix.crouched,air=P.y>.05,pace=Math.max(.6,Math.min(1.8,spd/(run?4:1.6)));
+   if(cur==='Death'){const n=mix.crouched?'Death_Crouching_Headshot_Front':'Dying';use('lo',n,true,n==='Dying'?2.4:1.2);use('up',n,true,n==='Dying'?2.4:1.2)}
+   else{
+    if(air)use('lo','Rifle_Jump',true,1);
+    else if(go)use('lo',run?'Rifle_Run':'Pistol_Walk',false,pace);
+    else use('lo',mix.crouched?'Pistol_Kneeling_Idle':w==='knife'?'Knife_Idle':'Neutral_Idle',false,1);
+    if(w==='knife')use('up','Knife_Idle',false,1);
+    else if(w==='pistol')use('up',run?'Pistol_Run':'Pistol_Walk',false,run?pace:0);
+    else if(w)use('up',run?'Rifle_Run':'Firing_Rifle',false,run?pace:atk>0?1:0);
+    else use('up','Neutral_Idle',false,1)}
    S.mixer.update(d);
-   // تعديل اتجاه الجسم في وضعيات البندقية ليصوّب إلى الأمام
-   const aim=w==='rifle'&&cur!=='Death'&&/Firing|Rifle_Run$|Rifle_Jump/.test(S.name)?-.24:0;S.h.rotation.y+=(aim-S.h.rotation.y)*(1-Math.exp(-d*10));
-   if(swing){rot('RightArm',swing);rot('LeftArm',-swing)}
-   if(w==='knife'&&atk>0){const k=Math.sin((1-atk/.35)*3.1416);rot('RightArm',-1.2*k);rot('RightForeArm',-.3*k)}
-   placeGun()}};
+   if(cur!=='Death'){
+    if(!w&&go){const s=Math.sin(t*(run?11:7))*(run?.8:.45);rot('RightArm',s);rot('LeftArm',-s);if(run){rot('RightForeArm',-.9);rot('LeftForeArm',-.9)}}
+    const k=Math.sin((1-atk/.35)*3.1416)*(atk>0&&(!w||w==='knife'));if(k>0){rot('RightArm',-1.4*k);rot('RightForeArm',-.35*k)}
+    rot('Spine',(mix.crouched&&go?.45:0)-.3*Math.sin(hitT*3.1416))}}};
  loadHero().then(H=>{
   const h=cloneRig(H.scene),bone={};h.scale.setScalar(.96);
   h.traverse(o=>{if(o.isBone)bone[o.name]=o;if(o.isMesh){o.frustumCulled=false;const map=heroMap(o.material.map,color);
    const x=new THREE.MeshLambertMaterial({map,emissiveMap:map,emissive:0x222222,skinning:true});if(tint!==null)x.color.set(tint);x.emissiveIntensity=glow;o.material=x;mats.push(x)}});
-  model.add(h);model.userData.ready=true;
-  S={bone,H,h,mixer:new THREE.AnimationMixer(h),act:null,name:''};
-  use('Neutral_Idle',null,false,1);S.mixer.update(Math.random())}).catch(()=>{});
+  model.add(h);const M='mixamorig';
+  model.userData.bones={upperarm_r:bone[M+'RightArm'],upperarm_l:bone[M+'LeftArm'],lowerarm_r:bone[M+'RightForeArm'],lowerarm_l:bone[M+'LeftForeArm'],hand_r:bone[M+'RightHand'],hand_l:bone[M+'LeftHand']};
+  S={bone,clips:H.clips,mixer:new THREE.AnimationMixer(h),layer:{}};
+  use('lo','Neutral_Idle',false,1);use('up','Neutral_Idle',false,1);S.mixer.update(Math.random())}).catch(()=>{});
  return{model,m,mix,play:k=>{cur=k}}}
 setTimeout(loadHero,0);
 // المجسمات مضغوطة gzip: تُفك قبل القراءة
@@ -1689,8 +1673,13 @@ function holdGun(p){
  if(p.gunId!==id){if(p.gun)p.gun.parent.remove(p.gun);p.gun=null;p.gunId=id;
   {p.gun=buildGun(id);p.g.add(p.gun)}}
  if(!p.gun)return;
- p.gun.visible=p.alive&&!!p.g.children[0].userData.ready;
- p.mix.weapon=id==='knife'?'knife':id==='pistol'||id==='deagle'?'pistol':'rifle';p.mix.gun=p.gun}
+ const r=RIG[r_(id)],u=p.g.children[0].userData.bones;if(!u){p.gun.visible=false;return}p.mix.weapon=id==='knife'?'knife':id==='pistol'||id==='deagle'?'pistol':'rifle';let arms,fores,ends;
+  arms=[u.upperarm_r,u.upperarm_l];fores=[u.lowerarm_r,u.lowerarm_l];ends=[u.hand_r.position.clone(),u.hand_l.position.clone()];
+  p.gun.visible=p.alive;if(!p.alive)return;
+ p.gun.position.set(-.13,p.c?.86:1.32,.34).sub(V(r.grip));p.gun.updateMatrix();p.g.updateMatrixWorld(true);
+ const W=v=>p.g.localToWorld(v);
+ solveIK(arms[0],fores[0],ends[0],W(V(r.grip).add(p.gun.position).add(V([-.04,0,-.05]))),W(new THREE.Vector3(-.8,.8,0)));
+ solveIK(arms[1],fores[1],ends[1],W(V(r.fore).add(p.gun.position).add(V([.05,-.04,-.03]))),W(new THREE.Vector3(.8,.7,.1)))}
 const r_=id=>id;
 function battleFrame(dt){
  const g=curGun();fireCd-=dt;hurtT=Math.max(0,hurtT-dt);hitT=Math.max(0,hitT-dt);
@@ -1703,7 +1692,7 @@ function battleFrame(dt){
  const g1=curGun(),set=(e,v)=>{if(e.dataset.g!==v)e.dataset.g=v},am=g1.mag?`${reloadT?'…':ammo[gunI]} / ${g1.mag}${g1.auto?' · AUTO':''}`:'';set($('w1'),g1.id);set($('swap'),GUNS[nextGun()].id);const lb=$('w1').lastChild;if(lb.textContent!==am)lb.textContent=am;
  const mh=me.team>=0?ps.filter(p=>p.team===me.team).slice(0,4).map(p=>`<div><u></u><span>${esc(p.n)}</span><s><em style="width:${p.alive?Math.max(0,p.hp|0):0}%"></em></s></div>`).join(''):'';if($('mates').dataset.h!==mh||!$('mates').innerHTML){$('mates').dataset.h=mh;$('mates').innerHTML=mh}
  const txt=`HP ${hp}/100`;if($('gunn').textContent!==txt)$('gunn').textContent=txt;
- for(const p of ps){if(p!==me)holdGun(p);else if(p.gun){p.g.remove(p.gun);p.gun=null;p.gunId=null;p.mix.weapon=null;p.mix.gun=null}}
+ for(const p of ps){if(p!==me)holdGun(p);else if(p.gun){p.g.remove(p.gun);p.gun=null;p.gunId=null;p.mix.weapon=null}}
  const move=Math.min(1,Math.hypot(joy.x,joy.y)),sprint=live&&move>.85&&!aiming&&!reloadT&&!fireHeld&&fireCd<-.15&&!jy;
  runK+=((sprint?1:0)-runK)*(1-Math.exp(-dt*10));if(live&&!jy)runPh+=dt*11*move;
  if(live){cam.position.y+=Math.sin(runPh*2)*(.018*move+.035*runK)*(aiming?.2:1);viewTick(dt,move,reloadT?1-reloadT/g.reload:-1,aiming)}}

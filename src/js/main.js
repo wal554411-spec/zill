@@ -1390,7 +1390,7 @@ function heroMap(map,color){if(heroTex[color])return heroTex[color];
  x.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.flipY=false;t.anisotropy=4;return heroTex[color]=t}
 const DIRS=['forward','forward_left','left','backward_left','backward','backward_right','right','forward_right'];
 // السرعة الطبيعية لكل مشية (م/ث) حتى لا تنزلق القدمان
-const PACE={walk:1.85,run:4.6,sprint:7,walk_crouching:1.95,walking_2:1.7,pistol_walk:2.6,pistol_strafe:1.9,pistol_run:4.8};
+const PACE={walk:1.85,run:4.6,sprint:7,walk_crouching:1.95,walking_2:1.7,pistol_walk:2.6,pistol_strafe:1.9,pistol_run:4.8,run_free:4.6,jog_free:2.8,stairs_free:3};
 function astronaut(color){
  const model=new THREE.Group(),mats=[];let S=null,cur='Idle',atk=0,aimT=0,hitT=0,spd=0,vx=0,vz=0,sector=0,last=null,tint=null,glow=1,low=false,trans=0,air=false,dead=null;
  const m={color:{set:c=>{tint=c;mats.forEach(x=>x.color.set(c))}},set emissiveIntensity(v){glow=v;mats.forEach(x=>x.emissiveIntensity=v)}};
@@ -1405,11 +1405,21 @@ function astronaut(color){
   const R=par.worldToLocal(wp('RightHand')),grip=par.worldToLocal(wp('RightHand').lerp(wp('RightHandIndex1'),.7));let yaw=0,pitch=0;
   if(mix.weapon==='rifle'){const v=par.worldToLocal(wp('LeftHand')).sub(R),carry=S.name.startsWith('sprint');yaw=Math.atan2(v.x,v.z)-(carry?0:.14);pitch=-Math.atan2(v.y,Math.hypot(v.x,v.z))*(carry?1:.6)}
   g.rotation.order='YXZ';g.rotation.set(pitch,yaw,0);g.position.copy(grip)};
+ // جري بدون سلاح: الرجلان من الحركة الأصلية، والذراعان تتأرجحان عكس القدمين
+ let free=0,climb=0,ly=0;
+ const swingArms=(d,on)=>{free+=((on?1:0)-free)*(1-Math.exp(-d*10));const par=model.parent;if(free<.01||!par)return;par.updateMatrixWorld(true);
+  const at=n=>par.worldToLocal(wp(n)),pq=par.getWorldQuaternion(new THREE.Quaternion()),step=Math.max(-1,Math.min(1,(at('RightFoot').z-at('LeftFoot').z)/.6));
+  for(const [side,sg] of [['Left',1],['Right',-1]]){const out=Math.sign(at(side+'Arm').x-at('Spine2').x)||sg,a=step*sg*.9;
+   const aim=(from,to,dir)=>{const b=S.bone['mixamorig'+from],v=wp(to).sub(wp(from)).normalize(),t=dir.normalize().applyQuaternion(pq);turn(b,v,v.clone().lerp(t,free).normalize())};
+   aim(side+'Arm',side+'ForeArm',new THREE.Vector3(out*.22,-Math.cos(a),Math.sin(a)));
+   const f=a+1.45+step*sg*.25;aim(side+'ForeArm',side+'Hand',new THREE.Vector3(out*.02,-Math.cos(f),Math.sin(f)));
+   aim(side+'Hand',side+'HandIndex1',new THREE.Vector3(0,-Math.cos(f),Math.sin(f)))}};
  const mix={timeScale:1,crouched:false,weapon:null,gun:null,attack(){atk=.6;aimT=1.4},hit(){hitT=.5},
   update(dt){
    if(!S||!model.parent)return;const par=model.parent,P=par.position,d=Math.min(.05,dt)*mix.timeScale;if(d<=0)return;
    if(!last)last={x:P.x,z:P.z};
    let dx=P.x-last.x,dz=P.z-last.z;last.x=P.x;last.z=P.z;if(Math.hypot(dx,dz)>1.5)dx=dz=0;
+   const gy=hgt(P.x,P.z);if(gy>ly+.001&&Math.hypot(dx,dz)>0)climb=.2;else climb-=d;ly=gy;
    const k=1-Math.exp(-d*9);vx+=(dx/d-vx)*k;vz+=(dz/d-vz)*k;spd=Math.min(9,Math.hypot(vx,vz));
    atk=Math.max(0,atk-d);aimT=Math.max(0,aimT-d);hitT=Math.max(0,hitT-d);trans=Math.max(0,trans-d);
    const w=mix.weapon,go=cur==='Walk'&&spd>(S.go?.3:.6);S.go=go;air=P.y>(air?.02:.08);
@@ -1424,6 +1434,7 @@ function astronaut(color){
     else if(go){
      if(w==='pistol'){if(spd>3.4&&!side)move(back?'pistol_run_backward':'pistol_run',PACE.pistol_run);else if(side)move(side,PACE.pistol_strafe);else move(back?'pistol_walk_backward':'pistol_walk',PACE.pistol_walk)}
      else if(w==='rifle'){if(spd>5.6&&aimT<=0)move('sprint_'+dir,PACE.sprint);else if(spd>2.7)move('run_'+dir,PACE.run);else move('walk_'+dir,PACE.walk)}
+     else if(spd>2.5&&(sector<=1||sector===7)){const n=climb>0?'stairs_free':spd>4.6?'run_free':'jog_free';move(n,PACE[n])}
      else if(spd>3)move('sprint_'+dir,PACE.sprint);
      else use('walking_2',false,(back?-1:1)*Math.max(.7,Math.min(1.6,spd/PACE.walking_2)),true)}
     else if(trans>0&&w==='pistol')use(low?'pistol_stand_to_kneel':'pistol_kneel_to_stand',true,2,false);
@@ -1434,7 +1445,7 @@ function astronaut(color){
     else if(w==='rifle')use(atk>0?'firing_rifle_2':'idle_aiming',false,1);
     else if(w==='pistol')use('pistol_idle',false,1);
     else use('standing_w_briefcase_idle',false,1)}
-   S.mixer.update(d);placeGun()}};
+   S.mixer.update(d);swingArms(d,cur!=='Death'&&go&&!air&&!low&&(!w||w==='knife')&&spd>3&&!/_free$/.test(S.name));placeGun()}};
  loadHero().then(H=>{
   const h=cloneRig(H.scene),bone={};
   h.traverse(o=>{if(o.isBone)bone[o.name]=o;if(o.isMesh){o.frustumCulled=false;const map=heroMap(o.material.map,color);

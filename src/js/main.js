@@ -503,7 +503,7 @@ function minimap(){
 }
 let last=performance.now(),fr=0,ft=0,pr=Math.min(devicePixelRatio,1.75);
 // مستويات الرسومات: دقة الرسم، عدد الأضواء، مسافة تفاصيل اللاعبين
-const GFX={low:{pr:1,lights:2,far:7},mid:{pr:1.35,lights:3,far:13},high:{pr:1.75,lights:4,far:24}};
+const GFX={low:{pr:1,lights:2,far:20,mesh:1},mid:{pr:1.35,lights:3,far:20,mesh:2},high:{pr:1.75,lights:4,far:20,mesh:-1}};
 const gfx=()=>GFX[prof.gfx]||GFX.mid,fpsCap=()=>prof.fps||60;
 function applyGfx(){pr=Math.min(devicePixelRatio,gfx().pr);ren.setPixelRatio(pr);resize()}
 // خفض دقة الرسم تلقائياً إذا كان الهاتف بطيئاً
@@ -764,7 +764,7 @@ const ready=()=>(prof.n=($('nm')?.value||prof.n).trim().slice(0,12)||'لاعب',
 function save(){try{localStorage.setItem('zill',JSON.stringify(prof))}catch(e){}}
 function roster(l,total=6){const bots=['سلمى','كريم','نورة','ياسين','أمين','ليلى','سامي'],free=[0,1,2,3,4,5,6,7].filter(i=>!l.some(x=>x.s===i));
  return[...l.map(x=>({...x,h:true})),...bots.slice(0,total-l.length).map((n,i)=>({n,s:free[i%free.length],ch:1+(Math.random()*SKINS.length|0),h:false}))]}
-function solo(asImp){if(!ready())return;myIdx=0;conns=[];const r=roster([{...prof,tm:0}],(soloMode==='battle'?soloBots:Math.min(5,soloBots))+1);if(soloMode==='battle'&&soloTeams){giveTeams(r);r.forEach(p=>p.team=p.tm)}beginSolo({r,imp:asImp?0:1+(R()*soloBots|0),mode:soloMode,map:soloMap,view:soloView})}
+function solo(asImp){if(!ready())return;myIdx=0;conns=[];const r=roster([{...prof,tm:0}],(soloMode==='battle'?(soloTeams?7:soloBots):Math.min(5,soloBots))+1);if(soloMode==='battle'&&soloTeams){giveTeams(r);r.forEach(p=>p.team=p.tm)}beginSolo({r,imp:asImp?0:1+(R()*soloBots|0),mode:soloMode,map:soloMap,view:soloView})}
 const DEFSRV='__SERVER__';
 const BUILT='zill.onrender.com'; // رابط السيرفر الثابت
 let ws=null,myPeer=null,listT;
@@ -1472,7 +1472,7 @@ function astronaut(color){
     else if(w==='pistol')use('pistol_idle',false,1);
     else use('standing_w_briefcase_idle',false,1)}
    const far=on&&Math.hypot(cam.position.x-P.x,cam.position.z-P.z)>gfx().far;
-   for(const [o,hi,lo] of lods)o.geometry=far?lo:hi;
+   for(const [o,hi,lo] of lods)o.geometry=far?lo[0]:lo[gfx().mesh]||hi;
    // البعيد تتحدث حركته مرة كل 3 إطارات
    held+=d;if(far&&(skip=(skip+1)%3))return;const step=held;held=0;
    S.mixer.update(step);reloadTop(step,mix.reloading&&w==='rifle'&&!down&&cur!=='Death');swingArms(d,cur!=='Death'&&go&&!air&&!low&&(!w||w==='knife')&&spd>3&&!/_free$/.test(S.name));placeGun()}};
@@ -1482,7 +1482,7 @@ function astronaut(color){
    const x=new THREE.MeshLambertMaterial({map,emissiveMap:map,emissive:0x333333,skinning:true});if(tint!==null)x.color.set(tint);x.emissiveIntensity=glow;o.material=x;mats.push(x)}});
   model.add(h);model.userData.ready=true;
   h.traverse(o=>{if(!o.isMesh||!ZA.m_hero_lod)return;const hi=o.geometry;
-   if(!hi.userData.lo){const g=new THREE.BufferGeometry();for(const n in hi.attributes)g.setAttribute(n,hi.attributes[n]);g.setIndex(new THREE.BufferAttribute(new Uint32Array(b64buf(ZA.m_hero_lod[0])),1));hi.userData.lo=g}
+   if(!hi.userData.lo)hi.userData.lo=ZA.m_hero_lod.map(x=>{const g=new THREE.BufferGeometry();for(const n in hi.attributes)g.setAttribute(n,hi.attributes[n]);g.setIndex(new THREE.BufferAttribute(new Uint32Array(b64buf(x)),1));return g});
    lods.push([o,hi,hi.userData.lo])});
   S={bone,clips:H.clips,mixer:new THREE.AnimationMixer(h),act:null,name:'',go:false};
   use('standing_w_briefcase_idle',false,1);S.mixer.update(Math.random()*5)}).catch(()=>{});
@@ -1535,7 +1535,7 @@ function makeView(){
  scene.add(new THREE.HemisphereLight(0xdfe8ff,0x3a3f4a,.95));const sun=new THREE.DirectionalLight(0xfff2dd,.55);sun.position.set(.4,1,.6);scene.add(sun);
  const root=new THREE.Group(),arms=armsSrc.scene,bones={};root.rotation.y=Math.PI;scene.add(root);
  const space=new THREE.Group();space.position.y=-EYE;root.add(space);space.add(arms);
- arms.traverse(o=>{if(o.isBone)bones[o.name]=o;if(o.isSkinnedMesh){o.frustumCulled=false;o.material=new THREE.MeshPhongMaterial({map:o.material.map,color:0xe0dcd6,skinning:true,side:THREE.DoubleSide,emissive:0x0c0b0a,specular:0x140f0c,shininess:10})}});
+ arms.traverse(o=>{if(o.isBone)bones[o.name]=o;if(o.isSkinnedMesh){o.frustumCulled=false;o.material=new THREE.MeshPhongMaterial({map:o.material.map,color:0xffffff,skinning:true,side:THREE.DoubleSide,emissive:0x6a625a,emissiveMap:o.material.map,specular:0x140f0c,shininess:10})}});
  const rest={};for(const k in bones)rest[k]={p:bones[k].position.clone(),q:bones[k].quaternion.clone()};
  const reset=()=>{for(const k in bones){bones[k].position.copy(rest[k].p);bones[k].quaternion.copy(rest[k].q)}};
  // قبضة الأصابع تؤخذ من حركات الحزمة نفسها
@@ -1726,7 +1726,7 @@ function onBattle(m){
  if(!v)return;
  v.hp=m.hp;if(v!==me&&!m.dead)v.mix.hit();if(k===me){hitT=.18;play('click',.8);if(m.d)dmgNum(m.d,m.z)}
  if(v===me){hurtT=.5;shake=.3}
- if(m.dead){v.alive=false;v.back=v.back>0?v.back:3;k.score=m.sc;v.deaths=(v.deaths||0)+(isHost()?0:1);v.play('Death');if(v!==me)play('body-fall',dist(me,v)<14?1:0);
+ if(m.dead){killFeed(k,v,m.w,m.z===2);v.alive=false;v.back=v.back>0?v.back:3;k.score=m.sc;v.deaths=(v.deaths||0)+(isHost()?0:1);v.play('Death');if(v!==me)play('body-fall',dist(me,v)<14?1:0);
   if(k===me)say('أسقطت '+v.n,1.6);else if(v===me){say('أسقطك '+k.n+' · تعود بعد 3 ثوانٍ',2.8);battleUI(false)}
   setTimeout(()=>{if(!v.alive&&v!==me)v.g.visible=false},1500)}}
 // الشخصيات الأخرى تحمل سلاحها بكلتا يديها
@@ -1795,12 +1795,19 @@ function extraHud(){const show=on&&me&&me.alive&&!meetOn,h=$('heal');h.style.dis
  $('sc2').style.display=show&&battle()&&aiming&&gunI>0&&gunI!==4?'block':'none';
  if(show){h.textContent=`علاج +60 (${me.kits|0})`;h.style.opacity=me.kits>0&&me.hp<200?1:.5;$('camv').textContent=wantFP()?'منظور 3':'منظور 1'}}
 setInterval(()=>{try{extraHud()}catch(e){}},300);
+const teamColor=p=>p.team<0||p.team===undefined?'#fff':p.team?'#ff6b6b':'#5aa9ff';
+function killFeed(k,v,w,head){let f=$('feed');if(!f){f=document.createElement('div');f.id='feed';f.style.cssText='position:fixed;z-index:6;pointer-events:none;right:22%;top:12px;display:flex;flex-direction:column;gap:3px;align-items:flex-end;direction:ltr;font:600 11px sans-serif';document.body.append(f)}
+ const e=document.createElement('div');e.style.cssText='background:#000a;border-radius:4px;padding:2px 8px;color:#fff';
+ e.innerHTML=`<b style="color:${teamColor(k)}">${esc(k.n)}</b> ︻╦╤─ ${esc(GUNS[w]?.n||'')}${head?' <span style="color:#ff3b30">◎</span>':''} <b style="color:${teamColor(v)}">${esc(v.n)}</b>`;
+ f.append(e);while(f.children.length>4)f.firstChild.remove();setTimeout(()=>e.remove(),4000)}
 function battleRender(){
  if(!on||meetOn||!me.alive||!firstP()||(aiming&&gunI>0))return;
  view.cam.aspect=cam.aspect;view.cam.fov=cam.aspect<1?78:62;view.cam.updateProjectionMatrix();
  ren.autoClear=false;ren.clearDepth();ren.render(view.scene,view.cam);ren.autoClear=true}
 function battleInfo(){const t=Math.ceil(tl),top=[...ps].sort((a,b)=>(b.score||0)-(a.score||0));
- return`أول من يبلغ ${FRAGS} · ${t/60|0}:${String(t%60).padStart(2,'0')}<br>`+(me.team>=0?`<b style="color:#5aa9ff">${teamSum(ps.map(p=>p.score),0)}</b> - <b style="color:#ff6b6b">${teamSum(ps.map(p=>p.score),1)}</b>`:top.slice(0,3).map(p=>`${esc(p.n)} ${p.score||0}`).join(' · '))+`<br>إصاباتك ${me.score||0}`}
+ if(me.team>=0){const box=(c,n)=>`<span style="display:inline-block;min-width:34px;padding:3px 8px;border-radius:6px;background:${c};font:700 18px sans-serif">${n}</span>`;
+   return`<span style="direction:ltr;display:inline-flex;gap:6px;align-items:center">${box('#1f5f9e',teamSum(ps.map(p=>p.score),0))}<span style="background:#000a;border-radius:6px;padding:2px 12px;font:700 16px sans-serif">${t/60|0}:${String(t%60).padStart(2,'0')}</span>${box('#9e2a2a',teamSum(ps.map(p=>p.score),1))}</span><br><small>أول من يبلغ ${FRAGS}</small>`}
+  return`أول من يبلغ ${FRAGS} · ${t/60|0}:${String(t%60).padStart(2,'0')}<br>`+(me.team>=0?`<b style="color:#5aa9ff">${teamSum(ps.map(p=>p.score),0)}</b> - <b style="color:#ff6b6b">${teamSum(ps.map(p=>p.score),1)}</b>`:top.slice(0,3).map(p=>`${esc(p.n)} ${p.score||0}`).join(' · '))+`<br>إصاباتك ${me.score||0}`}
 const teamSum=(sc,t)=>ps.reduce((a,p,i)=>a+(p.team===t?sc[i]||0:0),0);
 function battleEnd(m){
  battleUI(false);const sc=m.sc||ps.map(p=>p.score||0),top=Math.max(...sc),win=me.team>=0?teamSum(sc,me.team)>=teamSum(sc,1-me.team):sc[me.i]===top;play(win?'victory':'game-over');

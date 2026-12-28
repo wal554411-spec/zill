@@ -226,7 +226,7 @@ const TPR={"fountain": {"p": "gJnfPk/pYD2iP209gJnfPk/pYD2iP2096gXfPtmLYT3a8/y86g
 const TOX=4,TOZ=200;let townG=null,townB=null;
 function buildTown(){if(townG)return;const S=new THREE.Group(),IMG=TIMG,LEAF=TLEAF,PR=TPR;
  const im=src=>{const i=new Image(),t=new THREE.Texture(i);i.onload=()=>t.needsUpdate=true;i.src=src;t.anisotropy=4;return t};
- S.add(new THREE.HemisphereLight(0xdfeeff,0x7a6a58,.7));const sun=new THREE.DirectionalLight(0xffe2b8,.7);sun.position.set(25,70,30);S.add(sun);
+ S.add(new THREE.HemisphereLight(0xcfe0ff,0x6a5a4a,.72));const sun=new THREE.DirectionalLight(0xffd9a0,.5);sun.position.set(25,70,30);S.add(sun);
 const tex={},M={},lin=c=>new THREE.Color(c);
 // تنويع طبيعي للسطوح بضجيج حسب الموقع في العالم
 const noisy=m=>{m.onBeforeCompile=sh=>{sh.vertexShader='varying vec3 vW;\n'+sh.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -237,7 +237,7 @@ function maps(k){if(tex[k])return tex[k];const img=new Image(),t=new THREE.Textu
  img.onload=()=>{t.needsUpdate=true;const g=a.getContext('2d'),q=b.getContext('2d');g.drawImage(img,0,0,N,N);const d=g.getImageData(0,0,N,N),o=g.createImageData(N,N),p=q.createImageData(N,N),L=(x,y)=>{const i=(((y+N)%N)*N+((x+N)%N))*4;return(d.data[i]+d.data[i+1]+d.data[i+2])/765};
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=(y*N+x)*4,dx=(L(x-1,y)-L(x+1,y))*2.2,dy=(L(x,y+1)-L(x,y-1))*2.2,l=Math.hypot(dx,dy,1);o.data.set([128+127*dx/l,128+127*dy/l,128+127/l,255],i);const v=255-L(x,y)*70;p.data.set([v,v,v,255],i)}
   g.putImageData(o,0,0);q.putImageData(p,0,0);n.needsUpdate=r.needsUpdate=true};img.src=IMG[k];return tex[k]={map:t,normalMap:n,roughnessMap:r}}
-const mat=(k,c=0xffffff)=>M[k+c]||(M[k+c]=noisy(new THREE.MeshStandardMaterial(Object.assign({color:lin(c),metalness:0,roughness:k?1:.8},k?maps(k):{}))));
+const mat=(k,c=0xffffff)=>M[k+c]||(M[k+c]=new THREE.MeshLambertMaterial({color:c,map:k?maps(k).map:null}));
 const B=[];
 function box(x,y,z,w,h,d,k,c,solid=1,rep=2.5){const g=new THREE.BoxGeometry(w,h,d),u=g.attributes.uv,f=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];for(let i=0;i<24;i++)u.setXY(i,u.getX(i)*f[i>>2][0]/rep,u.getY(i)*f[i>>2][1]/rep);
  const m=new THREE.Mesh(g,mat(k,c));m.position.set(x+w/2,y+h/2,z+d/2);m.castShadow=h>.2;m.receiveShadow=true;S.add(m);if(solid)B.push([x,x+w,y,y+h,z,z+d])}
@@ -292,7 +292,7 @@ const lit=new THREE.MeshBasicMaterial({color:0xffc870,transparent:true,opacity:.
 H.forEach((h,n)=>{const x=P(h[0]),z=P(h[1]),w=P(h[2]-h[0]),d=P(h[3]-h[1]);if(h[4]<=3.3)return;const c=Math.max(1,Math.floor(w/5));
  for(let i=0;i<c;i++){const wx=x+w*(i+.5)/c,on=(i+n)%3===0,m=new THREE.Mesh(new THREE.PlaneGeometry(.75,1),on?lit:glass);m.position.set(wx,4.5,z+d+.05);S.add(m);if(on)glow(wx,4.5,z+d+.15,2,.35)}});
 // النباتات: ألواح متقاطعة بصور أوراق حقيقية
-const card=k=>{const t=im(LEAF[k]);t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;const m=new THREE.MeshStandardMaterial({map:t,alphaTest:.5,side:THREE.DoubleSide,roughness:.9,emissive:0x152008});m.userData.depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:t,alphaTest:.5});return m};
+const card=k=>{const t=im(LEAF[k]);t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;const m=new THREE.MeshLambertMaterial({map:t,alphaTest:.5,side:THREE.DoubleSide,emissive:0x152008});m.userData.depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:t,alphaTest:.5});return m};
 const leafM=card('leaf'),bushM=card('bush'),lg=new THREE.PlaneGeometry(3,2),bg=new THREE.PlaneGeometry(1,.67);
 function leaf(g,m,x,y,z,k,ry,rx=0){const q=new THREE.Mesh(g,m);q.position.set(x,y,z);q.rotation.set(rx,ry,0,'YXZ');q.scale.setScalar(k);q.castShadow=true;q.customDepthMaterial=m.userData.depth;S.add(q)}
 function bush(x,z,y,k){for(let i=0;i<3;i++)leaf(bg,bushM,x,y+.33*k,z,k,i*Math.PI/3)}
@@ -302,15 +302,15 @@ const trunk=(px,pz)=>{const x=P(px),z=P(pz),t=new THREE.Mesh(new THREE.CylinderG
 [[60,50],[265,42],[400,22],[868,25],[1072,22],[1180,50],[60,290],[1408,290],[912,290],[230,600],[1235,600],[62,645],[1408,648],[55,745],[1413,740],[52,950],[1415,948],[280,1010],[1188,1010]].forEach(a=>trunk(...a));
 for(const [px,pz] of [[578,420],[890,420],[584,668],[888,668],[665,980],[805,980]]){box(P(px)-.08,0,P(pz)-.08,.16,4,.16,'',0x2c2f36);box(P(px)-.25,4,P(pz)-.25,.5,.4,.5,'',0xfff0b0,0)}
 const buf=a=>Uint8Array.from(atob(a),c=>c.charCodeAt(0)).buffer;
-function prop(k,px,pz,size,axis,ry=0,sh=1){const d=PR[k];if(!d.g){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(buf(d.p)),3));g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(buf(d.u)),2));g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf(d.i)),1));g.computeVertexNormals();g.computeBoundingBox();d.g=g;const t=im(d.t);t.flipY=false;d.m=new THREE.MeshStandardMaterial({map:t,roughness:k==='car'?.4:.85,metalness:k==='car'?.3:0})}
+function prop(k,px,pz,size,axis,ry=0,sh=1){const d=PR[k];if(!d.g){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(buf(d.p)),3));g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(buf(d.u)),2));g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf(d.i)),1));g.computeVertexNormals();g.computeBoundingBox();d.g=g;const t=im(d.t);t.flipY=false;d.m=new THREE.MeshLambertMaterial({map:t})}
  const bb=d.g.boundingBox,v=bb.getSize(new THREE.Vector3()),long=v.x>v.z?0:Math.PI/2,k2=size/(axis==='y'?v.y:Math.max(v.x,v.z)),m=new THREE.Mesh(d.g,d.m),o=new THREE.Group();
  m.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);m.castShadow=!!sh;o.add(m);o.scale.setScalar(k2);o.rotation.y=(k==='car'?long:0)+ry;o.position.set(P(px),0,P(pz));S.add(o);
  const b=new THREE.Box3().setFromObject(o);B.push([b.min.x,b.max.x,0,b.max.y,b.min.z,b.max.z])}
-prop('fountain',735,510,12,'x');
+prop('fountain',735,510,7,'x');
 [[365,912,0],[583,912,Math.PI],[888,912,0],[1118,912,Math.PI]].forEach(([x,z,r])=>prop('car',x,z,6.5,'x',r));
 [[308,108],[1162,115],[813,187],[848,185],[877,185],[650,190],[610,250],[1122,243],[197,360],[483,482],[1122,480],[1265,358],[430,773],[620,773],[853,760],[1030,773],[268,935],[1190,935],[443,975],[1030,975]].forEach(([x,z])=>prop('crate',x,z,1.3,'y'));
 [[590,195],[45,385],[62,400],[200,390],[175,485],[175,520],[1262,388],[1268,400],[1425,380],[1412,398],[1295,518],[537,578],[935,578],[900,762],[590,975],[610,975],[862,975],[882,978]].forEach(([x,z])=>prop('barrel',x,z,1.15,'y'));
-[[35,415,152,610,0x2f6fd0],[1318,415,1437,610,0xc8372d]].forEach(a=>rect(a,.02,.01,'',a[4],0));
+
 PB.forEach(a=>bush(...a));
  S.position.set(TOX,0,TOZ);scene.add(S);townG=S;townB=B}
 let baseSeg=null,baseBlocks=null,baseNav=null;
@@ -325,6 +325,12 @@ function townMap(on){
  nav.splice(0,nav.length,...flood(WT+PR+.07,PR+.07));grid.splice(0,grid.length,...flood(.26))}
 // نقاط الإحياء بإحداثيات الصورة
 const TROOMS=[[95,512],[1375,512],[95,330],[1375,330],[350,235],[1120,235],[735,330],[735,690],[350,860],[1120,860],[735,1010],[540,235],[930,235]].map(([a,b],i)=>[(TOX+a*.0885)/S+OX,(TOZ+b*.0885)/S+OY,'الحي '+(i+1)]);
+// أثناء الحي: نخفي مجسمات وأضواء الخرائط الداخلية ونضبط السماء قبل كل رسم
+const townHidden=new Set();
+function townFrame(){const on=mapN===2&&townG&&townG.visible;
+ if(!on){for(const o of townHidden)o.visible=true;townHidden.clear();return}
+ for(const o of scene.children)if(o!==townG&&o!==cam&&(o.isLight||o.isMesh)&&o.visible){townHidden.add(o);o.visible=false}
+ scene.background.set(0x7fa8d8);scene.fog.color.set(0xb4c6d8);scene.fog.near=45;scene.fog.far=190;if(cam.far!==420){cam.far=420;cam.updateProjectionMatrix()}}
 function setMap(n){mapN=n;townMap(n===2);const d=n===2?{rooms:TROOMS,spots:[],vents:[]}:n?M2D:M1;rooms.splice(0,99,...d.rooms);spots.splice(0,99,...d.spots);vents.splice(0,9,...d.vents);
  LIGHTS.forEach((l,i)=>{if(!n)return l.position.copy(LP[i]);const p=L2(...[[18,22],[51,22],[35,6],[35,38],[18,22,1],[51,22,1],[35,6,1],[35,38,1]][i]);l.position.set(p.x,4.1+hgt(p.x,p.z),p.z)});
  scene.background.set(n?0x0b0e0c:0x02060c);scene.fog.color.copy(scene.background)}
@@ -632,7 +638,7 @@ function loop(now){
  if(now-last<1000/fpsCap()-2)return;
  autoQuality(now-last);fpsTick(now-last);const dt=Math.min(.05,(now-last)/1000);last=now;
  jumpTick(dt);crouchTick(dt);netTick(dt);
- if(!me){ren.render(scene,cam);return}
+ if(!me){(townFrame(),ren.render(scene,cam));return}
  if(on&&!meetOn){
   cd-=dt;if(sabT>0&&sabT<=dt)play('energy-charge');sabT-=dt;sabCd-=dt;msgT-=dt;shake=Math.max(0,shake-dt);
   if(msgT<=0)$('msg').textContent='';
@@ -708,7 +714,7 @@ function loop(now){
   if(Math.abs(f-cam.fov)>.01){cam.fov=f;cam.updateProjectionMatrix()}}
  for(const o of decor)o.visible=Math.abs(o.position.x-me.x)<30&&Math.abs(o.position.z-me.z)<30;
  clawsTick(dt);if(battle())battleFrame(dt);doorTick(dt);tags();minimap();
- cam.position.y+=hgt(cam.position.x,cam.position.z);const lift=ps.map(p=>hgt(p.g.position.x,p.g.position.z));ps.forEach((p,i)=>p.g.position.y+=lift[i]);ren.render(scene,cam);ps.forEach((p,i)=>p.g.position.y-=lift[i]);
+ cam.position.y+=hgt(cam.position.x,cam.position.z);const lift=ps.map(p=>hgt(p.g.position.x,p.g.position.z));ps.forEach((p,i)=>p.g.position.y+=lift[i]);(townFrame(),ren.render(scene,cam));ps.forEach((p,i)=>p.g.position.y-=lift[i]);
  if(battle())battleRender();
 }
 requestAnimationFrame(loop);

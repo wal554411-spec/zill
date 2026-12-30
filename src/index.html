@@ -127,7 +127,7 @@ body.menu #btns>*{opacity:0!important;pointer-events:none!important}
 <div id="btns">
 <button id="sab">قطع الكهرباء</button><button id="vent">تهوية</button>
 <button id="report">بلّغ</button><button id="light">المصباح</button>
-<button id="jump">قفز</button><button id="crouch">جلوس</button><button id="prone">انبطاح</button><button id="use">مهمة</button><button id="kill">اقتل</button>
+<button id="jump">قفز</button><button id="crouch">جلوس</button><button id="use">مهمة</button><button id="kill">اقتل</button>
 </div>
 <div id="ov" class="screen"><h1>ظل المحطة</h1></div>
 <div id="boot"><img id="bl" alt=""><div id="bbar"><i></i></div></div>
@@ -154,7 +154,7 @@ BOOT.p(10);
 <script>
 // ملفات الأصول أولاً ثم كود اللعبة، بالترتيب
 BOOT.ready.then(async()=>{BOOT.p(30);window.ZA={};
- for(const f of ['assets/data.js','assets/images.js','assets/audio.js','assets/models/knife.js','assets/models/pistol.js','assets/models/pdw.js','assets/models/carbine.js','assets/models/dmr.js','assets/models/lmg.js','assets/models/shotgun.js','assets/models/ar.js','assets/models/hero.js','assets/models/deagle.js','assets/models/arms.js','js/main.js'])await new Promise((ok,no)=>{const s=document.createElement('script');s.src=f;s.onload=ok;s.onerror=()=>{BOOT.fail('تعذر تحميل '+f);no(f)};document.body.append(s)})})
+ for(const f of ['assets/data.js','assets/city.js','assets/city.js','assets/city.js','assets/images.js','assets/audio.js','assets/models/knife.js','assets/models/pistol.js','assets/models/pdw.js','assets/models/carbine.js','assets/models/dmr.js','assets/models/lmg.js','assets/models/shotgun.js','assets/models/ar.js','assets/models/hero.js','assets/models/deagle.js','assets/models/arms.js','js/main.js'])await new Promise((ok,no)=>{const s=document.createElement('script');s.src=f;s.onload=ok;s.onerror=()=>{BOOT.fail('تعذر تحميل '+f);no(f)};document.body.append(s)})})
 </script>
 </body>
 </html>

@@ -37,7 +37,7 @@ const CZ=310,CITY=[];
  quad(12.5,5,20.8,5.3,5,'wall');quad(22.2,5,30.5,5.3,5,'wall');
  for(const x of[12.5,30.2]){quad(x,5.3,x+.3,9.8,5,'wall');quad(x,11.2,x+.3,15.7,5,'wall')}
  quad(12.5,5,30.5,16,.3,'roof',5);
- for(const x of[18,24])quad(x,8,x+1,13,2.4,'crate');
+ for(const x of[18,24])quad(x,8,x+1,13,2.4,'shelf');
  quad(16.5,15.95,20.5,16.05,.35,'stripe',3.6);quad(22.5,15.95,26.5,16.05,.35,'stripe',3.6);
  // أغطية الشوارع
  quad(20,20,26,22.4,2.6,'green');quad(9.2,21,11.8,28,2.8,'truck');quad(1.2,17,3.6,23,2.6,'blue');
@@ -50,6 +50,7 @@ const CZ=310,CITY=[];
  for(const x of[12.5,30.2])quad(x,9.8,x+.3,11.2,2.6,'wall',2.4);
  quad(16.5,15.75,20.5,15.95,.45,'door',3.05);quad(22.5,15.75,26.5,15.95,.45,'door',3.05);
  for(const z of[8,59.6])put(37,z,43,z+2.4,2.6,'red');
+ quad(2.7,2.7,3.3,3.3,1.2,'hidden');quad(2.7,34.7,3.3,35.3,1.2,'hidden');quad(33.8,11.8,34.2,12.2,1.2,'hidden');quad(26.8,24.8,27.2,25.2,1.2,'hidden');
  put(0,0,80,.6,3.5,'stone');put(0,69.4,80,70,3.5,'stone');put(0,.6,.6,69.4,3.5,'stone');put(79.4,.6,80,69.4,3.5,'stone');}
 for(const[x0,z0,x1,z1,h,k,y]of CITY){if(y)continue;const a=z0+CZ,b=z1+CZ;BLOCKS.push([x0,a,x1,b]);
  if(h>=1.8&&k!=='edge'){const c=[{x:x0,z:a},{x:x1,z:a},{x:x1,z:b},{x:x0,z:b}];c.forEach((q,i)=>SEG.push([q,c[(i+1)%4]]))}}
@@ -247,7 +248,9 @@ let mapN=0;
 const cityG=new THREE.Group(),sun=new THREE.DirectionalLight(0xfff3e0,0);cityG.visible=false;sun.position.set(30,60,20);scene.add(cityG,sun);
 {const T=(u,c=0xffffff)=>{const t=new THREE.TextureLoader().load(u);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return new THREE.MeshLambertMaterial({map:t,color:c,emissive:new THREE.Color(c).multiplyScalar(.13),emissiveMap:t})};
  const C_=c=>new THREE.MeshLambertMaterial({color:c,emissive:c,emissiveIntensity:.12});
- const road=T(ZA.c_road),pave=T(ZA.c_walk),snow=T(ZA.c_snow),plaza=T(ZA.c_plaza),floorM=T(ZA.c_floor),outer=T(ZA.c_outer),inner=T(ZA.c_inner),ret=T(ZA.c_ret),step=T(ZA.c_step),crate=T(ZA.c_crate),door=T(ZA.c_door);
+ const road=T(ZA.c_road),pave=T(ZA.c_walk),snow=T(ZA.c_snow,0xc9d1de),plaza=T(ZA.c_plaza),floorM=T(ZA.c_floor),outer=T(ZA.c_outer),inner=T(ZA.c_inner),ret=T(ZA.c_ret),step=T(ZA.c_step),crate=T(ZA.c_crate),door=T(ZA.c_door);
+ const X=(u,o={})=>{const t=new THREE.TextureLoader().load(u);t.wrapS=THREE.RepeatWrapping;return new THREE.MeshLambertMaterial(Object.assign({map:t,emissive:0x222222,emissiveMap:t},o))},cut={alphaTest:.5,side:THREE.DoubleSide};
+ const hroof=T(ZA.c_hroof,0xd5dae2),coping=T(ZA.c_coping,0xcfd4dc),barrier=T(ZA.c_barrier),shelf=X(ZA.c_shelf,cut),tree=X(ZA.c_tree,cut),brick=X(ZA.c_brick),door2=X(ZA.c_door2,{side:THREE.DoubleSide}),tside=X(ZA.c_tside),tcab=X(ZA.c_tcab),tfront=X(ZA.c_tfront),tback=X(ZA.c_tback),dark=C_(0x22252a),glow=new THREE.MeshBasicMaterial({color:0xffdc9a}),wheelG=new THREE.CylinderGeometry(.46,.46,.34,16);
  const M={stripe:C_(0xf2b72c),barrier:C_(0xd9a520),truck:T(ZA.c_cont),green:T(ZA.c_cont,0x6f9268),blue:T(ZA.c_cont,0x4a7ec0),red:T(ZA.c_cont,0xc25048),crate,door,stone:T(ZA.c_fence),roof:snow};
  // مكعب بخامة حسب مقاسه الحقيقي: tu,tv = طول تكرار الخامة (0 = مرة واحدة على الوجه)
  const block=(x0,z0,x1,z1,y,h,m,tu,tv)=>{const w=x1-x0,d=z1-z0,g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv,dim=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
@@ -263,18 +266,40 @@ const cityG=new THREE.Group(),sun=new THREE.DirectionalLight(0xfff3e0,0);cityG.v
  // الساحة المرفوعة ودرجاها
  block(29,27,51,43,0,1.98,ret,3,3);ground(29,27,51,43,plaza,2,3.5);
  for(let i=0;i<10;i++){const h=(i+1)*.2;block(24+i*.5,32,24.5+i*.5,38,0,h,step,6,0);block(55.5-i*.5,32,56-i*.5,38,0,h,step,6,0)}
+
+ // السماء تتبع الكاميرا
+ {const st=new THREE.TextureLoader().load(ZA.c_sky),sky=new THREE.Mesh(new THREE.SphereGeometry(100,48,24,0,Math.PI*2,0,Math.PI*.52),new THREE.MeshBasicMaterial({map:st,side:THREE.BackSide,fog:false,depthWrite:false}));
+  sky.renderOrder=-1;sky.frustumCulled=false;sky.onBeforeRender=(r,sc,c)=>{sky.position.set(c.position.x,-2,c.position.z);sky.updateMatrixWorld()};cityG.add(sky)}
+ // مباني الطوب خلف السور
+ for(const[x,z,ry,len]of[[40,-7,0,96],[40,77,Math.PI,96],[-7,35,Math.PI/2,84],[87,35,-Math.PI/2,84]]){const g=new THREE.PlaneGeometry(len,12),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*len/16);
+  const q=new THREE.Mesh(g,brick);q.rotation.y=ry;q.position.set(x,6,CZ+z);cityG.add(q)}
+ const pine=(x,z,h)=>{const g=new THREE.PlaneGeometry(h*.63,h);for(const a of[0,Math.PI/2]){const q=new THREE.Mesh(g,tree);q.rotation.y=a+.4;q.position.set(x,h/2,CZ+z);cityG.add(q)}};
+ for(const[x,z]of[[3,3],[77,3],[3,67],[77,67],[3,35],[77,35]])pine(x,z,5.2);for(let x=8;x<80;x+=13){pine(x,-3.5,6.5);pine(x,73.5,6.5)}
+ for(const[x,z]of[[34,12],[46,12],[34,58],[46,58],[27,25],[53,25],[27,45],[53,45]]){block(x-.07,z-.07,x+.07,z+.07,0,3.4,dark,0,0);block(x-.2,z-.2,x+.2,z+.2,0,.3,dark,0,0);block(x-.17,z-.17,x+.17,z+.17,3.4,.45,glow,0,0);block(x-.25,z-.25,x+.25,z+.25,3.85,.12,dark,0,0);block(x-.2,z-.2,x+.2,z+.2,3.97,.1,snow,0,0)}
+ // أبواب صغيرة مفتوحة على الحيط، وفوانيس فوق المداخل
+ for(const x of[22.25,56.45])for(const z of[4.93,65.03])block(x,z,x+1.3,z+.04,0,2.35,door2,0,0);
+ for(const x of[14.5,24.5,28.3,51.7,55.5,65.5])for(const z of[16.05,53.8])block(x-.12,z,x+.12,z+.15,3.1,.35,glow,0,0);
  const inHouse=(x,z)=>(x>12.5&&x<30.5||x>49.5&&x<67.5)&&(z>5&&z<16||z>54&&z<65);
  for(const[x0,z0,x1,z1,h,k,y]of CITY){const cx=(x0+x1)/2,cz=(z0+z1)/2,w=x1-x0,d=z1-z0,up=k!=='edge'&&k!=='rail'&&cx>29&&cx<51&&cz>27&&cz<43?2:0;
   if(k==='wall'){const out=(nx,nz)=>inHouse(cx+nx*(w/2+.25),cz+nz*(d/2+.25))?inner:outer,o=block(x0,z0,x1,z1,y,h,[out(1,0),out(-1,0),snow,inner,out(0,1),out(0,-1)],0,0),uv=o.geometry.attributes.uv,dim=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
    for(let i=0;i<uv.count;i++){const a=dim[i/4|0][0],v=uv.getY(i);uv.setXY(i,uv.getX(i)*a/5,(y+v*h)/5)}}
-  else if(k==='roof')block(x0,z0,x1,z1,y,h,[outer,outer,snow,inner,outer,outer],5,0);
-  else if(k==='edge'){block(x0,z0,x1,z1,0,3.1,ret,3,3);block(x0-.08,z0-.08,x1+.08,z1+.08,3.1,.14,snow,4,4)}
-  else if(k==='rail'){for(let i=0;i<5;i++){const a=x0<40?x0+i:x1-i-1;block(a,z0,a+1,z1,0,(x0<40?i+1:i+1)*.4+.9,ret,3,3)}}
+  else if(k==='roof')block(x0,z0,x1,z1,y,h,[outer,outer,hroof,inner,outer,outer],6,6);
+  else if(k==='edge'){block(x0,z0,x1,z1,0,3.1,ret,3,3);block(x0-.08,z0-.08,x1+.08,z1+.08,3.1,.18,[coping,coping,snow,coping,coping,coping],4,0)}
+  else if(k==='rail'){const left=x0<40,slope=(o,lo,hi)=>{const q=o.geometry.attributes.position;for(let i=0;i<q.count;i++)if(q.getY(i)>0){const inner_=left?q.getX(i)>0:q.getX(i)<0;q.setY(i,q.getY(i)+(inner_?hi:lo))}o.geometry.computeVertexNormals()};
+   slope(block(x0,z0,x1,z1,0,.02,ret,3,3),.9,2.9);const c=block(x0,z0-.06,x1,z1+.06,0,.18,[coping,coping,snow,coping,coping,coping],4,0),q=c.geometry.attributes.position;for(let i=0;i<q.count;i++){const inner_=left?q.getX(i)>0:q.getX(i)<0;q.setY(i,q.getY(i)+(inner_?2.9:.9))}}
+  else if(k==='hidden'){}
+  else if(k==='shelf'){const len=d,n=Math.round(len/1.6),gm=new THREE.PlaneGeometry(len,h),uv=gm.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*n);
+   for(const x of[x0+.05,x1-.05]){const q=new THREE.Mesh(gm,shelf);q.rotation.y=Math.PI/2;q.position.set(x,h/2,CZ+cz);cityG.add(q)}}
+  else if(k==='truck'){const f=cz<35?1:-1,end=f>0?z1:z0,cargo=[end-f*7,end-f*1.9].sort((a,b)=>a-b),cab=[end-f*1.8,end].sort((a,b)=>a-b);
+   block(x0,cargo[0],x1,cargo[1],.9,2,[tside,tside,snow,dark,f>0?tside:tback,f>0?tback:tside],0,0);
+   block(x0+.1,cab[0],x1-.1,cab[1],.55,1.75,[tcab,tcab,snow,dark,f>0?tfront:tcab,f>0?tcab:tfront],0,0);block(x0+.25,z0,x1-.25,z1,.45,.4,dark,0,0);
+   for(const x of[x0+.12,x1-.12])for(const z of[end-f*.95,end-f*5.4]){const w_=new THREE.Mesh(wheelG,dark);w_.rotation.z=Math.PI/2;w_.position.set(x,.46,CZ+z);cityG.add(w_)}}
+  else if(k==='barrier')block(x0,z0,x1,z1,y+up,h,barrier,1.4,0);
   else if(k==='crate'){const n=Math.max(1,Math.round(w/1.2)),m2=Math.max(1,Math.round(d/1.2)),L=Math.max(1,Math.round(h/1.1));
    for(let i=0;i<n;i++)for(let j=0;j<m2;j++)for(let l=0;l<L;l++)block(x0+i*w/n+.01,z0+j*d/m2+.01,x0+(i+1)*w/n-.01,z0+(j+1)*d/m2-.01,y+up+l*h/L,h/L-.01,crate,0,0)}
   else{const fence=k==='stone';block(x0,z0,x1,z1,y+up,h,M[k],k==='door'?0:fence?3.5:2.5,k==='door'?0:fence?3.5:2.6);
    if(!y&&h>=2.2)block(x0-.04,z0-.04,x1+.04,z1+.04,h+up,.08,snow,4,4)}}}
-function setMap(n){mapN=n;cityG.visible=n===2;sun.intensity=n===2?.55:0;const d=n===2?{rooms:CITY_ROOMS,spots:[],vents:[]}:n?M2D:M1;rooms.splice(0,99,...d.rooms);spots.splice(0,99,...d.spots);vents.splice(0,9,...d.vents);
+function setMap(n){mapN=n;cityG.visible=n===2;sun.intensity=n===2?.5:0;const d=n===2?{rooms:CITY_ROOMS,spots:[],vents:[]}:n?M2D:M1;rooms.splice(0,99,...d.rooms);spots.splice(0,99,...d.spots);vents.splice(0,9,...d.vents);
  LIGHTS.forEach((l,i)=>{if(!n)return l.position.copy(LP[i]);const p=L2(...[[18,22],[51,22],[35,6],[35,38],[18,22,1],[51,22,1],[35,6,1],[35,38,1]][i]);l.position.set(p.x,4.1+hgt(p.x,p.z),p.z)});
  scene.background.set(n===2?0x78b4ee:n?0x0b0e0c:0x02060c);scene.fog.color.copy(scene.background)}
 const huntStart=()=>mapN?L2(51,22):P(576,592);
@@ -618,7 +643,7 @@ function loop(now){
  // أقرب 4 مصابيح فقط: عدد ثابت، وحساب إضاءة أخف
  [...LIGHTS].sort((a,b)=>Math.hypot(a.position.x-me.x,a.position.z-me.z)-Math.hypot(b.position.x-me.x,b.position.z-me.z)).forEach((l,i)=>l.visible=!dark&&i<4);
  [wall,floor,roof,trim,hallFloor,bathFloor,doorMat,labW,engW,woodW,steelW,ductC,ledC,grate,...Object.values(M2),...spots.map(s=>s.m.material),...Object.values(decorMat)].forEach(m=>m.emissiveIntensity=dark?0:1);
- torch.distance=dark?24:30;torch.angle=dark?.8:.58;amb.intensity=isI?1.15:dark?0:.8;amb.color.set(isI?0x88ffaa:0xaec4e8);if(mapN===2){amb.intensity=.85;amb.color.set(0xdfe8f5)}if(hunt()){amb.color.set(isI?0xffb0a0:0xaec4e8);amb.intensity=.8}
+ torch.distance=dark?24:30;torch.angle=dark?.8:.58;amb.intensity=isI?1.15:dark?0:.8;amb.color.set(isI?0x88ffaa:0xaec4e8);if(mapN===2){amb.intensity=.62;amb.color.set(0xdfe8f5)}if(hunt()){amb.color.set(isI?0xffb0a0:0xaec4e8);amb.intensity=.8}
  const lit=flash&&!hunt()&&!battle();$('light').style.display=hunt()||battle()?'none':'';
  torch.intensity=lit?(dark?3.2:1.25):0;wings.forEach(w=>w.intensity=lit&&dark?2.2:0);
  spots.forEach(s=>s.m.visible=!isI&&!battle());

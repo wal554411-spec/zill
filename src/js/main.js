@@ -250,7 +250,13 @@ const cityG=new THREE.Group(),sun=new THREE.DirectionalLight(0xfff3e0,0);cityG.v
  const C_=c=>new THREE.MeshLambertMaterial({color:c,emissive:c,emissiveIntensity:.12});
  const road=T(ZA.c_road),pave=T(ZA.c_walk),snow=T(ZA.c_snow,0xc9d1de),plaza=T(ZA.c_plaza),floorM=T(ZA.c_floor),outer=T(ZA.c_outer),inner=T(ZA.c_inner),ret=T(ZA.c_ret),step=T(ZA.c_step),crate=T(ZA.c_crate),door=T(ZA.c_door);
  const X=(u,o={})=>{const t=new THREE.TextureLoader().load(u);t.wrapS=THREE.RepeatWrapping;return new THREE.MeshLambertMaterial(Object.assign({map:t,emissive:0x222222,emissiveMap:t},o))},cut={alphaTest:.5,side:THREE.DoubleSide};
- const hroof=T(ZA.c_hroof,0xd5dae2),coping=T(ZA.c_coping,0xcfd4dc),barrier=T(ZA.c_barrier),shelf=X(ZA.c_shelf,cut),tree=X(ZA.c_tree,cut),brick=X(ZA.c_brick),door2=X(ZA.c_door2,{side:THREE.DoubleSide}),tside=X(ZA.c_tside),tcab=X(ZA.c_tcab),tfront=X(ZA.c_tfront),tback=X(ZA.c_tback),dark=C_(0x22252a),glow=new THREE.MeshBasicMaterial({color:0xffdc9a}),wheelG=new THREE.CylinderGeometry(.46,.46,.34,16);
+ const hroof=T(ZA.c_hroof,0xd5dae2),coping=T(ZA.c_coping,0xcfd4dc),barrier=T(ZA.c_barrier),tree=X(ZA.c_tree,cut),brick=X(ZA.c_brick),door2=X(ZA.c_door2,{side:THREE.DoubleSide}),tside=X(ZA.c_tside),tback=X(ZA.c_tback),dark=C_(0x22252a),glow=new THREE.MeshBasicMaterial({color:0xffdc9a}),white=C_(0xe6e9ee),glass=new THREE.MeshPhongMaterial({color:0x1b2a38,shininess:90,specular:0x99bbdd}),tire=C_(0x1d1e21),rim=C_(0x9aa0a8),
+ tireG=new THREE.CylinderGeometry(.48,.48,.36,24),rimG=new THREE.CylinderGeometry(.27,.27,.38,18),hubG=new THREE.CylinderGeometry(.09,.09,.42,10);
+ const card=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#a98558';x.fillRect(0,0,128,128);x.fillStyle='#c4a579';x.fillRect(54,0,20,128);x.strokeStyle='#6e5230';x.lineWidth=5;x.strokeRect(0,0,128,128);return new THREE.CanvasTexture(c)})();
+ const carton=new THREE.MeshLambertMaterial({map:card,emissive:0x222222,emissiveMap:card}),post=C_(0x3d4d6e),beam=C_(0xc8601f),board=C_(0x6b6f76);
+ // مكعبات مكررة بنداء رسم واحد لكل خامة
+ const cube=new THREE.BoxGeometry(1,1,1),bag=new Map();let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ const inst=(m,x,y,z,sx,sy,sz)=>{if(!bag.has(m))bag.set(m,[]);bag.get(m).push(new THREE.Matrix4().compose(new THREE.Vector3(x,y,CZ+z),new THREE.Quaternion(),new THREE.Vector3(sx,sy,sz)))};
  const M={stripe:C_(0xf2b72c),barrier:C_(0xd9a520),truck:T(ZA.c_cont),green:T(ZA.c_cont,0x6f9268),blue:T(ZA.c_cont,0x4a7ec0),red:T(ZA.c_cont,0xc25048),crate,door,stone:T(ZA.c_fence),roof:snow};
  // مكعب بخامة حسب مقاسه الحقيقي: tu,tv = طول تكرار الخامة (0 = مرة واحدة على الوجه)
  const block=(x0,z0,x1,z1,y,h,m,tu,tv)=>{const w=x1-x0,d=z1-z0,g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv,dim=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
@@ -288,17 +294,25 @@ const cityG=new THREE.Group(),sun=new THREE.DirectionalLight(0xfff3e0,0);cityG.v
   else if(k==='rail'){const left=x0<40,slope=(o,lo,hi)=>{const q=o.geometry.attributes.position;for(let i=0;i<q.count;i++)if(q.getY(i)>0){const inner_=left?q.getX(i)>0:q.getX(i)<0;q.setY(i,q.getY(i)+(inner_?hi:lo))}o.geometry.computeVertexNormals()};
    slope(block(x0,z0,x1,z1,0,.02,ret,3,3),.9,2.9);const c=block(x0,z0-.06,x1,z1+.06,0,.18,[coping,coping,snow,coping,coping,coping],4,0),q=c.geometry.attributes.position;for(let i=0;i<q.count;i++){const inner_=left?q.getX(i)>0:q.getX(i)<0;q.setY(i,q.getY(i)+(inner_?2.9:.9))}}
   else if(k==='hidden'){}
-  else if(k==='shelf'){const len=d,n=Math.round(len/1.6),gm=new THREE.PlaneGeometry(len,h),uv=gm.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*n);
-   for(const x of[x0+.05,x1-.05]){const q=new THREE.Mesh(gm,shelf);q.rotation.y=Math.PI/2;q.position.set(x,h/2,CZ+cz);cityG.add(q)}}
-  else if(k==='truck'){const f=cz<35?1:-1,end=f>0?z1:z0,cargo=[end-f*7,end-f*1.9].sort((a,b)=>a-b),cab=[end-f*1.8,end].sort((a,b)=>a-b);
-   block(x0,cargo[0],x1,cargo[1],.9,2,[tside,tside,snow,dark,f>0?tside:tback,f>0?tback:tside],0,0);
-   block(x0+.1,cab[0],x1-.1,cab[1],.55,1.75,[tcab,tcab,snow,dark,f>0?tfront:tcab,f>0?tcab:tfront],0,0);block(x0+.25,z0,x1-.25,z1,.45,.4,dark,0,0);
-   for(const x of[x0+.12,x1-.12])for(const z of[end-f*.95,end-f*5.4]){const w_=new THREE.Mesh(wheelG,dark);w_.rotation.z=Math.PI/2;w_.position.set(x,.46,CZ+z);cityG.add(w_)}}
+  else if(k==='shelf'){ // رف حقيقي: أعمدة وعوارض وصناديق بأحجام مختلفة
+   for(const x of[x0+.04,x1-.04])for(let i=0;i<=3;i++){const z=z0+.04+i*(d-.08)/3;inst(post,x,h/2,z,.08,h,.08)}
+   for(let l=0;l<4;l++){const y_=.12+l*.74;inst(board,cx,y_,cz,w,.04,d);for(const x of[x0+.03,x1-.03])inst(beam,x,y_,cz,.06,.1,d);
+    if(l<3)for(let z=z0+.12;z<z1-.45;){const bw=.36+rnd()*.3,bh=.28+rnd()*.34,bd=.6+rnd()*.3;if(rnd()>.1)inst(carton,cx+(rnd()-.5)*(w-bd),y_+.02+bh/2,z+bw/2,bd,bh,bw);z+=bw+.04}}}
+  else if(k==='truck'){const f=cz<35?1:-1,end=f>0?z1:z0,at=u=>end-f*u,part=(u0,u1,y0,y1,half,m)=>block(cx-half,Math.min(at(u0),at(u1)),cx+half,Math.max(at(u0),at(u1)),y0,y1-y0,m,0,0);
+   // صندوق الحمولة، ثم الشاسيه، ثم الكابينة
+   part(1.95,7,1.02,2.95,1.3,[tside,tside,snow,dark,f>0?white:tback,f>0?tback:white]);part(.3,6.9,.62,.95,.55,dark);
+   part(0,1.8,.65,1.5,1.2,white);part(.22,1.8,1.5,2.4,1.16,white);part(.25,1.75,2.4,2.47,1.1,snow);
+   part(.19,.23,1.58,2.25,1.02,glass);for(const x of[-1.17,1.17])block(cx+x-.012,Math.min(at(.4),at(1.2)),cx+x+.012,Math.max(at(.4),at(1.2)),1.6,.65,glass,0,0);
+   part(-.1,.12,.55,.85,1.24,dark);part(-.02,.02,.95,1.3,.62,dark);for(const x of[-.92,.92])block(cx+x-.16,at(0)-.03,cx+x+.16,at(0)+.03,1.05,.18,glow,0,0);
+   for(const x of[-1.36,1.36])block(cx+x-.05,at(.3)-.05,cx+x+.05,at(.3)+.05,1.7,.45,dark,0,0);
+   for(const u of[.95,5.6])for(const x of[-1.08,1.08]){const q=new THREE.Group();q.add(new THREE.Mesh(tireG,tire),new THREE.Mesh(rimG,rim),new THREE.Mesh(hubG,dark));q.rotation.z=Math.PI/2;q.position.set(cx+x,.48,CZ+at(u));cityG.add(q);
+     block(cx+x-.2,at(u)-.6,cx+x+.2,at(u)+.6,.98,.07,dark,0,0)}}
   else if(k==='barrier')block(x0,z0,x1,z1,y+up,h,barrier,1.4,0);
   else if(k==='crate'){const n=Math.max(1,Math.round(w/1.2)),m2=Math.max(1,Math.round(d/1.2)),L=Math.max(1,Math.round(h/1.1));
    for(let i=0;i<n;i++)for(let j=0;j<m2;j++)for(let l=0;l<L;l++)block(x0+i*w/n+.01,z0+j*d/m2+.01,x0+(i+1)*w/n-.01,z0+(j+1)*d/m2-.01,y+up+l*h/L,h/L-.01,crate,0,0)}
   else{const fence=k==='stone';block(x0,z0,x1,z1,y+up,h,M[k],k==='door'?0:fence?3.5:2.5,k==='door'?0:fence?3.5:2.6);
-   if(!y&&h>=2.2)block(x0-.04,z0-.04,x1+.04,z1+.04,h+up,.08,snow,4,4)}}}
+   if(!y&&h>=2.2)block(x0-.04,z0-.04,x1+.04,z1+.04,h+up,.08,snow,4,4)}}
+ for(const[m,list]of bag){const o=new THREE.InstancedMesh(cube,m,list.length);list.forEach((q,i)=>o.setMatrixAt(i,q));o.frustumCulled=false;cityG.add(o)}}
 function setMap(n){mapN=n;cityG.visible=n===2;sun.intensity=n===2?.5:0;const d=n===2?{rooms:CITY_ROOMS,spots:[],vents:[]}:n?M2D:M1;rooms.splice(0,99,...d.rooms);spots.splice(0,99,...d.spots);vents.splice(0,9,...d.vents);
  LIGHTS.forEach((l,i)=>{if(!n)return l.position.copy(LP[i]);const p=L2(...[[18,22],[51,22],[35,6],[35,38],[18,22,1],[51,22,1],[35,6,1],[35,38,1]][i]);l.position.set(p.x,4.1+hgt(p.x,p.z),p.z)});
  scene.background.set(n===2?0x78b4ee:n?0x0b0e0c:0x02060c);scene.fog.color.copy(scene.background)}
